@@ -1,3 +1,4 @@
+/** Account navigation, sign-out, and the Delete account entry point. */
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { userLabel, type SignedInUser } from "@familypassportmap/shared";
@@ -7,10 +8,30 @@ import { loadPage } from "../navigation";
 import { isDemo } from "../demoMode";
 
 /**
+ * Shows a provider image with an initial fallback if the URL is absent or fails to load.
+ * @param props - the provider image URL and account label.
+ * @returns the account avatar.
+ */
+function AccountAvatar({ src, label }: { src: string | null; label: string }) {
+  const [failed, setFailed] = useState(false);
+  if (src && !failed) {
+    return (
+      <img src={src} alt="" referrerPolicy="no-referrer" onError={/** Switches to the initials fallback when the provider image fails. */ () => setFailed(true)} className="w-8 h-8 rounded-full" />
+    );
+  }
+  return (
+    <span aria-hidden="true" className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--color-primary)] text-white text-sm font-medium">
+      {label.charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+/**
  * The signed-in User's avatar (and name, on wide screens), opening a small menu with their
  * name and email, Sign-in methods, the privacy page, Sign out, and Delete account. In the guest demo there's no
  * account, so the menu has only the Guest's name and Privacy.
- * @param user - the signed-in User.
+ * @param props - the signed-in User to show in the menu.
+ * @returns the rendered component.
  */
 export function UserMenu({ user }: { user: SignedInUser }) {
   const demo = isDemo();
@@ -47,25 +68,20 @@ export function UserMenu({ user }: { user: SignedInUser }) {
     <div className="relative">
       <button
         type="button"
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        onClick={/** Toggles the account menu when its button is activated. */ () => setOpen(
+          /**
+           * Toggles the account menu’s expanded state.
+           * @param wasOpen - whether the menu was open before activation.
+           * @returns whether to open the menu.
+           */
+          (wasOpen) => !wasOpen)}
+        aria-label={`${label} account menu`}
         aria-haspopup="menu"
         aria-expanded={open}
         className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[var(--color-bg-card)] transition-colors"
       >
-        {/* The last provider's picture when there is one (Google, GitHub; Microsoft sends none); otherwise the first letter. */}
-        {user.avatarUrl ? (
-          // no-referrer: avatar hosts can refuse images requested with a Referer.
-          <img
-            src={user.avatarUrl}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="w-8 h-8 rounded-full"
-          />
-        ) : (
-          <span className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--color-primary)] text-white text-sm font-medium">
-            {label.charAt(0).toUpperCase()}
-          </span>
-        )}
+        {/* A new URL gets its own load attempt and fallback state. */}
+        <AccountAvatar key={user.avatarUrl} src={user.avatarUrl} label={label} />
         <span className="hidden md:inline text-sm text-[var(--color-text-heading)]">{label}</span>
       </button>
 
@@ -88,7 +104,7 @@ export function UserMenu({ user }: { user: SignedInUser }) {
             <Link
               to="/account/sign-in"
               role="menuitem"
-              onClick={() => setOpen(false)}
+              onClick={/** Updates open when the control is activated. */ () => setOpen(false)}
               className="block px-3 py-2 text-sm hover:bg-[var(--color-bg-card)]"
             >
               Sign-in methods
@@ -97,7 +113,7 @@ export function UserMenu({ user }: { user: SignedInUser }) {
           <Link
             to="/privacy"
             role="menuitem"
-            onClick={() => setOpen(false)}
+            onClick={/** Updates open when the control is activated. */ () => setOpen(false)}
             className="block px-3 py-2 text-sm hover:bg-[var(--color-bg-card)]"
           >
             Privacy
@@ -134,7 +150,7 @@ export function UserMenu({ user }: { user: SignedInUser }) {
       )}
 
       {/* The confirmation, opened from the menu's Delete account item. */}
-      {confirmingDelete && <DeleteAccountDialog onClose={() => setConfirmingDelete(false)} />}
+      {confirmingDelete && <DeleteAccountDialog onClose={/** Clears the confirmation state when the dialog closes. */ () => setConfirmingDelete(false)} />}
     </div>
   );
 }

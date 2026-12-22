@@ -38,6 +38,7 @@ Add `react-simple-maps` to `apps/web`, plus a US states TopoJSON data source (e.
 - A person selector (dropdown or tabs) populated from the existing People list (Phase 1's API).
 - The US map renders with all 50 states. States the selected person has visited are filled with that person's `colorHex`; unvisited states use a neutral default fill (e.g. light gray).
 - Clicking a state toggles its visited status for the currently selected person, calling the visits API, and updates the fill color immediately (optimistic update is fine, but must reconcile if the API call fails).
+- **Edit state visits** opens a keyboard-operable checklist. It shares the selected Person's snapshot and write handler with the map. Changing the selection waits for the new Person's visits before enabling edits. A failed write reloads that Person's visits before edits resume.
 - Basic hover/active affordance (cursor pointer, slight highlight on hover) so it's visually clear states are clickable. Exact hover styling isn't specified — use a reasonable default; Phase 5 handles final visual polish.
 - Build the map as its own reusable component (e.g. `UsMap`) rather than inlining it into the page — Phase 3's Compare view reuses this same component.
 

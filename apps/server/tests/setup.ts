@@ -1,3 +1,4 @@
+/** Prepares isolated SQLite fixtures and mocks external provider calls for server tests. */
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -8,7 +9,7 @@ import { beforeEach, afterAll, vi } from "vitest";
 // Microsoft is the one thing tests fake (the agreed seam). The "code" a test hands the callback is
 // the identity itself, base64url-encoded (see tests/helpers.ts fakeCode); "bad-code" simulates
 // a failed exchange or verification.
-vi.mock("../src/auth/microsoft.js", () => ({
+vi.mock("../src/auth/microsoft.js", /** Supplies a local test replacement for the imported module. @returns the mock module exports used by this suite. */ () => ({
   /**
    * Fake sign-in-page URL: just carries the state, as Microsoft's would.
    * @param state - the anti-forgery value the callback must get back.
@@ -34,17 +35,28 @@ vi.mock("../src/auth/microsoft.js", () => ({
  * A fake provider adapter's code exchange.
  * @param code - the identity, base64url-encoded, or "bad-code".
  * @returns the decoded identity.
+ * @throws if the test fixture or assertion fails.
  */
 async function decodeFakeCode(code: string) {
   // Simulate the provider refusing the exchange.
   if (code === "bad-code") throw new Error("Provider rejected the code");
   return JSON.parse(Buffer.from(code, "base64url").toString("utf8"));
 }
-vi.mock("../src/auth/google.js", () => ({
+vi.mock("../src/auth/google.js", /** Supplies a local test replacement for the imported module. @returns the mock module exports used by this suite. */ () => ({
+  /**
+   * Builds a fake provider authorization URL that carries the pending state.
+   * @param state - the browser’s pending sign-in state.
+   * @returns the local provider URL used by the test.
+   */
   googleAuthorizationUrl: (state: string) => `https://accounts.google.test/o/oauth2/v2/auth?state=${state}`,
   googleIdentityFromCode: decodeFakeCode,
 }));
-vi.mock("../src/auth/github.js", () => ({
+vi.mock("../src/auth/github.js", /** Supplies a local test replacement for the imported module. @returns the mock module exports used by this suite. */ () => ({
+  /**
+   * Builds a fake provider authorization URL that carries the pending state.
+   * @param state - the browser’s pending sign-in state.
+   * @returns the local provider URL used by the test.
+   */
   githubAuthorizationUrl: (state: string) => `https://github.test/login/oauth/authorize?state=${state}`,
   githubIdentityFromCode: decodeFakeCode,
 }));
@@ -67,6 +79,8 @@ http.globalAgent = new http.Agent({ keepAlive: false });
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "fpm-test-"));
 const dbPath = path.join(tmpDir, "test.db");
+// Let SQLite initialize an empty fixture through the real Prisma migrations.
+fs.writeFileSync(dbPath, "", { flag: "wx" });
 
 process.env.DATABASE_URL = `file:${dbPath}`;
 process.env.DATA_DIR = tmpDir;
@@ -81,6 +95,10 @@ execSync("npx prisma migrate deploy", {
 
 let prismaModule: typeof import("../src/db.js") | null = null;
 
+/**
+ * Imports the Prisma test client once per test worker.
+ * @returns the Prisma client for the current test database.
+ */
 async function getPrisma() {
   if (!prismaModule) {
     prismaModule = await import("../src/db.js");
@@ -88,6 +106,7 @@ async function getPrisma() {
   return prismaModule.prisma;
 }
 
+/** Signs in the fixture account before each case. */
 beforeEach(async () => {
   const prisma = await getPrisma();
   await prisma.visitedState.deleteMany();
@@ -99,6 +118,7 @@ beforeEach(async () => {
   await prisma.user.deleteMany();
 });
 
+/** Releases test resources after the suite. */
 afterAll(async () => {
   const prisma = await getPrisma();
   await prisma.$disconnect();

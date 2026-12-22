@@ -1,7 +1,9 @@
+/** Sign-in method management and availability for the current account. */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   DEFAULT_PASSKEY_NAME,
+  LAST_METHOD_MESSAGE,
   PROVIDER_LABELS,
   SIGN_IN_ERRORS,
   TAKEN_MESSAGE,
@@ -44,6 +46,7 @@ function shortDate(iso: string): string {
  * The Sign-in methods page (`/account/sign-in`, from the account menu): every way the User can sign
  * in, with remove (never the last one) and rename for passkeys, plus adding a provider account or a
  * passkey.
+ * @returns the rendered page.
  */
 export function SignInMethodsPage() {
   const [params, setParams] = useSearchParams();
@@ -57,10 +60,16 @@ export function SignInMethodsPage() {
 
   // A provider round trip that failed comes back with ?error=.
   const returnedError = params.get("error");
-  const addError = returnedError === null ? null : ADD_ERRORS[SIGN_IN_ERRORS.find((known) => known === returnedError) ?? "failed"];
+  const addError = returnedError === null ? null : ADD_ERRORS[SIGN_IN_ERRORS.find(
+    /**
+     * Finds the entries matching this condition.
+     * @param known - the supported value being checked.
+     * @returns whether this is the desired entry.
+     */
+    (known) => known === returnedError) ?? "failed"];
 
   /** Reloads the list from the server after a change. */
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(/** Refreshes the sign-in methods and displays any load error. */ async () => {
     try {
       setMethods(await listSignInMethods());
     } catch (err) {
@@ -68,14 +77,19 @@ export function SignInMethodsPage() {
     }
   }, []);
 
-  useEffect(() => {
+  useEffect(/** Synchronizes the view when its inputs change. */ () => {
     // First load: state is set only when each answer arrives.
     listSignInMethods()
       .then(setMethods)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Couldn't load your sign-in methods."));
+      .catch(
+        /**
+         * Displays the operation failure in the current view.
+         * @param err - the failure reported by the preceding operation.
+         */
+        (err: unknown) => setError(err instanceof Error ? err.message : "Couldn't load your sign-in methods."));
     fetchAvailableSignInMethods()
       .then(setAvailable)
-      .catch(() => setAvailable({ providers: [], passkeys: false }));
+      .catch(/** Shows the unavailable sign-in state when the options request fails. */ () => setAvailable({ providers: [], passkeys: false }));
   }, []);
 
   /**
@@ -104,7 +118,7 @@ export function SignInMethodsPage() {
    */
   function handleRename(event: FormEvent, id: string) {
     event.preventDefault();
-    void change(async () => {
+    void change(/** Performs the selected sign-in method action through the shared error-handling flow. */ async () => {
       await renamePasskey(id, renameValue);
       setRenamingId(null);
     });
@@ -119,15 +133,29 @@ export function SignInMethodsPage() {
     setBusy(true);
     setError(null);
     createPasskey(passkeyName.trim() || DEFAULT_PASSKEY_NAME)
-      .then(async () => {
+      .then(/** Processes the successful response from the preceding operation. */ async () => {
         setPasskeyName("");
         await refresh();
       })
-      .catch((err: unknown) => setError(passkeyErrorMessage(err)))
-      .finally(() => setBusy(false));
+      .catch(
+        /**
+         * Displays the operation failure in the current view.
+         * @param err - the failure reported by the preceding operation.
+         */
+        (err: unknown) => setError(passkeyErrorMessage(err)))
+      .finally(/** Re-enables the controls after the action settles. */ () => setBusy(false));
   }
 
-  const isLast = methods?.length === 1;
+  // Provider rows remain visible for reference when the server no longer enables them.
+  const usable = methods?.filter(
+    /**
+     * Finds the methods that can keep the User from losing access.
+     * @param props - the stored sign-in method's kind.
+     * @returns true for a registered passkey or a configured provider.
+     */
+    ({ kind }) => kind === "passkey" || available?.providers.includes(kind));
+  const lastUsableId = usable?.length === 1 ? usable[0].id : null;
+  const canRemoveAny = (usable?.length ?? 0) > 0;
   const smallButton = "px-3 py-1 rounded border border-[var(--color-border)] text-sm hover:bg-[var(--color-bg-card)] disabled:opacity-50 transition-colors";
 
   return (
@@ -148,10 +176,21 @@ export function SignInMethodsPage() {
       {methods && (
         <ul className="space-y-2 mb-8">
           {/* One row per method: what it is, when it was added and last used, and its actions. */}
-          {methods.map((method) => (
+          {methods.map(
+            /**
+             * Switches between displaying a method and renaming its passkey.
+             * @param method - a saved sign-in method.
+             * @returns the method row with the actions currently available to it.
+             */
+            (method) => (
             <li key={method.id} className="flex flex-wrap items-center gap-3 p-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-card)]">
               {renamingId === method.id ? (
-                <form onSubmit={(event) => handleRename(event, method.id)} className="flex flex-1 flex-wrap gap-2">
+                <form onSubmit={
+                  /**
+                   * Passes this form submission to its save handler.
+                   * @param event - the browser event that triggered the action.
+                   */
+                  (event) => handleRename(event, method.id)} className="flex flex-1 flex-wrap gap-2">
                   <label className="sr-only" htmlFor={`rename-${method.id}`}>
                     Passkey name
                   </label>
@@ -159,13 +198,18 @@ export function SignInMethodsPage() {
                     id={`rename-${method.id}`}
                     value={renameValue}
                     maxLength={40}
-                    onChange={(event) => setRenameValue(event.target.value)}
+                    onChange={
+                      /**
+                       * Updates the rename value from the form control.
+                       * @param event - the browser event that triggered the action.
+                       */
+                      (event) => setRenameValue(event.target.value)}
                     className="flex-1 min-w-0 px-3 py-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] text-base"
                   />
                   <button type="submit" disabled={busy} className={smallButton}>
                     Save
                   </button>
-                  <button type="button" onClick={() => setRenamingId(null)} className={smallButton}>
+                  <button type="button" onClick={/** Closes the pending edit or confirmation for this row. */ () => setRenamingId(null)} className={smallButton}>
                     Cancel
                   </button>
                 </form>
@@ -178,12 +222,15 @@ export function SignInMethodsPage() {
                     <p className="text-xs text-[var(--color-text-muted)]">
                       Added {shortDate(method.createdAt)} · Last used {shortDate(method.lastUsedAt)}
                     </p>
+                    {available && method.kind !== "passkey" && !available.providers.includes(method.kind) && (
+                      <p className="text-xs text-[var(--color-text-muted)]">Unavailable for sign-in</p>
+                    )}
                   </div>
                   {/* Only passkeys have a name of their own to change. */}
                   {method.kind === "passkey" && (
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={/** Updates renaming id when the control is activated. */ () => {
                         setRenamingId(method.id);
                         setRenameValue(method.label);
                       }}
@@ -194,9 +241,13 @@ export function SignInMethodsPage() {
                   )}
                   <button
                     type="button"
-                    disabled={busy || isLast}
-                    title={isLast ? "This is your only way to sign in. Add another first." : undefined}
-                    onClick={() => change(() => removeSignInMethod(method.id))}
+                    disabled={busy || !canRemoveAny || method.id === lastUsableId}
+                    onClick={/** Runs the change action when activated. */ () => change(
+                      /**
+                       * Performs the selected sign-in method action through the shared error-handling flow.
+                       * @returns a promise that settles after the selected method is removed.
+                       */
+                      () => removeSignInMethod(method.id))}
                     className={smallButton}
                   >
                     Remove
@@ -207,8 +258,10 @@ export function SignInMethodsPage() {
           ))}
         </ul>
       )}
-      {/* Say why Remove is disabled, not just grey it out. */}
-      {isLast && <p className="-mt-6 mb-8 text-sm text-[var(--color-text-muted)]">This is your only way to sign in, so it can't be removed. Add another first.</p>}
+      {lastUsableId && <p className="-mt-6 mb-8 text-sm text-[var(--color-text-muted)]">{LAST_METHOD_MESSAGE}</p>}
+      {available && methods?.length && !canRemoveAny ? (
+        <p className="-mt-6 mb-8 text-sm text-[var(--color-text-muted)]">Add a working sign-in method before removing an existing one.</p>
+      ) : null}
 
       <h2 className="text-lg font-semibold mb-3">Add a sign-in method</h2>
       {available && (
@@ -216,7 +269,13 @@ export function SignInMethodsPage() {
           {/* A provider: round trip through it, coming back here. */}
           {available.providers.length > 0 && (
             <div className="grid gap-2 sm:grid-cols-3">
-              {available.providers.map((provider) => (
+              {available.providers.map(
+                /**
+                 * Starts the provider flow that links a method to the signed-in account.
+                 * @param provider - an enabled OAuth provider.
+                 * @returns the add-method link that returns to account settings.
+                 */
+                (provider) => (
                 <ProviderButton key={provider} provider={provider} href={providerSignInUrl(provider, "/account/sign-in", "add")}>
                   Add {PROVIDER_LABELS[provider]}
                 </ProviderButton>
@@ -233,7 +292,12 @@ export function SignInMethodsPage() {
                   value={passkeyName}
                   maxLength={40}
                   placeholder="e.g. Bob's iPhone"
-                  onChange={(event) => setPasskeyName(event.target.value)}
+                  onChange={
+                    /**
+                     * Updates the passkey name from the form control.
+                     * @param event - the browser event that triggered the action.
+                     */
+                    (event) => setPasskeyName(event.target.value)}
                   className="mt-1 w-full px-3 py-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] text-base"
                 />
               </label>

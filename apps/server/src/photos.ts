@@ -1,7 +1,9 @@
+/** Avatar storage, image processing, and reconciliation with Person records. */
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp, { type FormatEnum } from "sharp";
 import { UPLOADS_DIR } from "./env.js";
+import { prisma } from "./db.js";
 
 /** Profile photos are stored as squares of this many pixels per side. */
 export const AVATAR_SIZE_PX = 256;
@@ -93,14 +95,83 @@ export async function shrinkOversizedPhotos(dir: string): Promise<number> {
  * it runs after the database change is already committed, so a failure here is logged rather
  * than reported as if the whole operation failed. A file that's already gone is fine.
  * @param profilePicturePath - the Person's stored path ("uploads/<file>"), or null.
+ * @returns whether the file was absent or successfully removed for a provided path.
  */
-export async function deletePhotoFile(profilePicturePath: string | null): Promise<void> {
+export async function deletePhotoFile(profilePicturePath: string | null): Promise<boolean> {
   // No photo on record: nothing to delete.
-  if (!profilePicturePath) return;
+  if (!profilePicturePath) return false;
   const filePath = photoFileOnDisk(profilePicturePath);
   try {
     await fs.rm(filePath, { force: true });
+    return true;
   } catch (error) {
     console.error(`Couldn't delete photo file ${filePath}:`, error);
+    return false;
   }
+}
+
+/**
+ * Cleans up a formerly referenced photo after the record change commits. Another Person
+ * may still reference the same legacy file. Boot reconciliation retries filesystem failures.
+ * @param storedPath - the former photo path, or null.
+ */
+export async function deleteUnreferencedPhoto(storedPath: string | null): Promise<void> {
+  if (!storedPath) return;
+  try {
+    const referenced = await prisma.person.findFirst({ where: { profilePicturePath: storedPath }, select: { id: true } });
+    if (!referenced) await deletePhotoFile(storedPath);
+  } catch (error) {
+    console.error("Checking photo references for cleanup failed:", error);
+  }
+}
+
+/**
+ * Removes unused managed files before the single server starts accepting uploads. Matching
+ * UUID filenames identifies this application's uploads and preserves unrelated directory entries.
+ * Warns and leaves all files in place if no database photo reference matches a managed file.
+ * @returns the number of managed files removed.
+ * @throws if the database references or upload directory cannot be read.
+ */
+export async function reconcileOrphanedPhotos(): Promise<number> {
+  const [people, entries] = await Promise.all([
+    prisma.person.findMany({ where: { profilePicturePath: { not: null } }, select: { profilePicturePath: true } }),
+    fs.readdir(UPLOADS_DIR, { withFileTypes: true }),
+  ]);
+  const referenced = new Set(people.map(
+    /**
+     * Resolves a Person's stored photo path to the name used in the uploads directory.
+     * @param props - the Person's selected photo path.
+     * @returns the referenced filename.
+     */
+    ({ profilePicturePath }) => path.basename(profilePicturePath ?? "")));
+  const managedFile = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.(?:jpe?g|png|webp)$/i;
+  const managedEntries = entries.filter(
+    /**
+     * Identifies regular files named by the upload code, excluding directories and symlinks.
+     * @param entry - an item from the uploads directory.
+     * @returns whether the file is eligible for reconciliation.
+     */
+    (entry) => entry.isFile() && managedFile.test(entry.name));
+  if (managedEntries.length === 0) return 0;
+
+  // An empty or unrelated database can make every existing upload look abandoned.
+  const hasMatchingReference = managedEntries.some(
+    /**
+     * Checks whether a database photo reference points to this managed file.
+     * @param entry - a managed file in the uploads directory.
+     * @returns whether a Person references the file.
+     */
+    (entry) => referenced.has(entry.name));
+  if (!hasMatchingReference) {
+    console.warn("Skipping orphaned photo cleanup: no database photo references match the uploads directory. Check DATABASE_URL and DATA_DIR.");
+    return 0;
+  }
+
+  let removed = 0;
+  // No uploads are in flight during startup, so only a file with a live reference is needed.
+  for (const entry of managedEntries) {
+    if (referenced.has(entry.name)) continue;
+    if (await deletePhotoFile(storedPhotoPath(entry.name))) removed += 1;
+  }
+  return removed;
 }

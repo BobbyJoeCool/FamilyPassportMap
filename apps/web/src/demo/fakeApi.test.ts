@@ -1,3 +1,4 @@
+/** Verifies fake API behavior in isolation. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeApi, GUEST_USER, NOT_AVAILABLE, type FakeApiOptions } from "./fakeApi";
 import { DEMO_SEED } from "./seed";
@@ -13,7 +14,13 @@ import { createStore } from "./store";
  */
 function setup(options: Partial<FakeApiOptions> = {}) {
   const store = createStore(DEMO_SEED);
-  const api = createFakeApi(store, { shrinkPhoto: async (file) => file, ...options });
+  const api = createFakeApi(store, {
+    /**
+     * Returns the photo fixture directly so the test can focus on API and storage behavior.
+     * @param file - the photo or file being processed.
+     * @returns the supplied file.
+     */
+    shrinkPhoto: async (file) => file, ...options });
 
   /**
    * Sends one request.
@@ -40,11 +47,14 @@ function form(field: string, file: File): RequestInit {
   return { body };
 }
 
+/** Clears fixture state after each case. */
 afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Groups checks for the fake API, demo-only behavior. */
 describe("the fake API, demo-only behavior", () => {
+  /** Verifies that the guest demo answers /api/me with the Guest and the seed's Primary Person. */
   it("answers /api/me with the Guest and the seed's Primary Person", async () => {
     const { store, call } = setup();
     const res = await call("GET", "/api/me");
@@ -52,6 +62,11 @@ describe("the fake API, demo-only behavior", () => {
     expect(await res.json()).toEqual({ user: GUEST_USER, primaryPersonId: store.primaryPersonId });
   });
 
+  /**
+   * Verifies that the guest demo answers the supplied value the supplied value as not available.
+   * @param method - the HTTP verb or sign-in method being handled.
+   * @param path - the requested URL path.
+   */
   it.each([
     ["GET", "/api/auth/microsoft"],
     ["POST", "/api/auth/signout"],
@@ -65,6 +80,7 @@ describe("the fake API, demo-only behavior", () => {
     expect(await res.json()).toEqual({ error: NOT_AVAILABLE });
   });
 
+  /** Verifies that the guest demo serves a seed photo, and 404s any photo nobody uses. */
   it("serves a seed photo, and 404s any photo nobody uses", async () => {
     const { call } = setup();
     const photo = await call("GET", "/uploads/demo-seed-marge.svg");
@@ -79,6 +95,7 @@ describe("the fake API, demo-only behavior", () => {
     }
   });
 
+  /** Verifies that the guest demo drops a replaced photo and a deleted Person's photo. */
   it("drops a replaced photo and a deleted Person's photo", async () => {
     const { store, call } = setup();
     const marge = store.people[1];
@@ -92,8 +109,14 @@ describe("the fake API, demo-only behavior", () => {
     expect(store.photos.size).toBe(1); // only Lisa's seed photo is left
   });
 
+  /** Verifies that the guest demo says an undecodable photo couldn't be read, and keeps the old one. */
   it("says an undecodable photo couldn't be read, and keeps the old one", async () => {
-    const { store, call } = setup({ shrinkPhoto: () => Promise.reject(new Error("bad bytes")) });
+    const { store, call } = setup({
+      /**
+       * Rejects the photo fixture to exercise the decode error response.
+       * @returns a promise for the outcome of this operation.
+       */
+      shrinkPhoto: () => Promise.reject(new Error("bad bytes")) });
     const lisa = store.people[3];
     const res = await call("POST", `/api/people/${lisa.id}/photo`, form("photo", new File(["x"], "a.jpg", { type: "image/jpeg" })));
     expect(res.status).toBe(400);
@@ -101,6 +124,7 @@ describe("the fake API, demo-only behavior", () => {
     expect(lisa.profilePicturePath).toBe("uploads/demo-seed-lisa.svg");
   });
 
+  /** Verifies that the guest demo refuses a file sent under any field but photo. */
   it("refuses a file sent under any field but photo", async () => {
     const { store, call } = setup();
     const res = await call("POST", `/api/people/${store.people[0].id}/photo`, form("avatar", new File(["x"], "a.png", { type: "image/png" })));
@@ -108,6 +132,7 @@ describe("the fake API, demo-only behavior", () => {
     expect(await res.json()).toEqual({ error: "Unexpected field" });
   });
 
+  /** Verifies that the guest demo removes a claimed-away You's photo. */
   it("removes a claimed-away You's photo", async () => {
     const { store, call } = setup();
     const [homer, marge] = store.people;
@@ -119,11 +144,12 @@ describe("the fake API, demo-only behavior", () => {
     expect(store.photos.has(homerPhoto)).toBe(false);
   });
 
+  /** Verifies that the guest demo waits the configured delay before answering. */
   it("waits the configured delay before answering", async () => {
     vi.useFakeTimers();
     const { call } = setup({ delayMs: 150 });
     let answered = false;
-    const pending = call("GET", "/api/people").then(() => {
+    const pending = call("GET", "/api/people").then(/** Processes the successful response from the preceding operation. */ () => {
       answered = true;
     });
     await vi.advanceTimersByTimeAsync(149);

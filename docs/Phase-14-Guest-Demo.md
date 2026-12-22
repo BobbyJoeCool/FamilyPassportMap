@@ -78,7 +78,7 @@ Build the same web app a second way, with a `demo` build flag. In the demo build
   - `GET /uploads/<file>` → the photo's bytes.
   - Anything else under `/api/` → `404 { error: "Not available in the demo." }`.
 - **Rules:** the same validation and limits as the server (see Carried over). The shared validation in `packages/shared` is reused wherever it exists; where the server has rules only in its own code, the demo copies them and a contract test (below) keeps them matched.
-- **Photos:** an uploaded file is center-cropped and resized to 256×256 in the browser with a canvas, held as a `Blob`, and served back at a made-up `/uploads/demo-<id>.<ext>` path. Same size and format limits as the server (JPEG, PNG, WebP, 5 MB).
+- **Photos:** an uploaded file is center-cropped and resized to 256×256 in the browser with a canvas, held as a `Blob`, and served back at a made-up `/uploads/demo-<id>.<ext>` path. The demo revokes the displayed photo's object URL when the photo is replaced or its Person is removed. Same size and format limits as the server (JPEG, PNG, WebP, 5 MB).
 - **Small delay:** each fake response waits 150 ms so loading states are visible, as they would be on the real app.
 
 ### Sample family

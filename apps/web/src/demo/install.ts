@@ -1,3 +1,4 @@
+/** Installs the guest demo fetch and photo URL adapters before the app renders. */
 import { setPhotoUrlResolver } from "../api/photos";
 import { createFakeApi, type FakeApi } from "./fakeApi";
 import { shrinkPhotoInBrowser } from "./photo";
@@ -27,7 +28,7 @@ export function isFakeApiRequest(url: URL): boolean {
  * @returns the replacement fetch.
  */
 export function createDemoFetch(api: FakeApi, realFetch: typeof fetch): typeof fetch {
-  return (input, init) => {
+  return /** Dispatches demo requests locally and delegates other requests to browser fetch. @param input - the incoming value or request. @param init - the optional fetch request settings. @returns the response from the local API or browser. */ (input, init) => {
     // The app always passes a string path, but a URL or Request is handled too.
     const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const url = new URL(href, window.location.href);
@@ -44,16 +45,15 @@ export function createDemoFetch(api: FakeApi, realFetch: typeof fetch): typeof f
  * @returns the resolver.
  */
 export function demoPhotoUrls(store: DemoStore): (profilePicturePath: string) => string {
-  const urls = new WeakMap<Blob, string>();
-  return (profilePicturePath) => {
+  return /** Resolves a stored photo to a cached object URL or its regular upload URL. @param profilePicturePath - the stored profile photo path. @returns the browser URL used by the avatar. */ (profilePicturePath) => {
     const blob = store.photos.get(profilePicturePath.replace(/^uploads\//, ""));
     // Not in memory (e.g. removed): the same URL the normal app would use, which won't load.
     if (!blob) return `/${profilePicturePath}`;
-    let url = urls.get(blob);
+    let url = store.photoUrls.get(blob);
     // First time this photo is shown: give it an object URL and remember it.
     if (!url) {
       url = URL.createObjectURL(blob);
-      urls.set(blob, url);
+      store.photoUrls.set(blob, url);
     }
     return url;
   };

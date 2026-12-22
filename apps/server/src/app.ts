@@ -1,3 +1,4 @@
+/** Express middleware, API and photo routes, and the production web shell. */
 import path from "node:path";
 import cookieParser from "cookie-parser";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -19,14 +20,23 @@ import { bulkVisitsRouter, visitsRouter } from "./routes/visits.js";
  */
 export const app = express();
 
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    // Provider avatars are served directly by the supported Google and GitHub image hosts.
+    directives: { imgSrc: ["'self'", "data:", "https://avatars.githubusercontent.com", "https://*.googleusercontent.com"] },
+  },
+}));
 app.use(express.json());
 app.use(cookieParser());
 // Attach the signed-in User (if any) to API and photo requests. Not run for the static
 // frontend, which needs no session and would otherwise cost a database lookup per asset.
 app.use(["/api", "/uploads"], loadUser);
 
-/** Liveness/readiness check — used by deployment tooling to confirm the server is up. */
+/**
+ * Liveness/readiness check — used by deployment tooling to confirm the server is up.
+ * @param _req - the conventionally unused the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 app.get("/api/health", (_req, res) => {
   res.status(200).json({ status: "ok" });
 });
@@ -65,8 +75,16 @@ function handlePersonVanished(error: unknown, _req: Request, res: Response, next
 }
 app.use("/api", handlePersonVanished);
 
-// In production, the same Express process also serves the built frontend, so one
-// deployment (Azure App Service) covers both the API and the web app.
+/**
+ * Keeps unmatched API URLs inside the JSON response contract.
+ * @param _req - the conventionally unused the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "API endpoint not found" });
+});
+
+// In production, a single Express process serves both the API and the built frontend.
 if (process.env.NODE_ENV === "production") {
   // Resolve from this compiled file's own location (apps/server/dist) up to the built
   // frontend at apps/web/dist, so it works regardless of the process's cwd.
@@ -74,6 +92,11 @@ if (process.env.NODE_ENV === "production") {
   app.use(express.static(webDist));
   // Client-side routing catch-all: any path not already matched above falls back to
   // index.html so React Router can handle it in the browser.
+  /**
+   * Serves the built app shell for a client-side page route.
+   * @param _req - the conventionally unused the incoming HTTP request.
+   * @param res - the response used to send status, headers, or a body.
+   */
   app.get("/{*path}", (_req, res) => {
     res.sendFile(path.join(webDist, "index.html"));
   });

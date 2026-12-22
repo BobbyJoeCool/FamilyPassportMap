@@ -1,3 +1,4 @@
+/** Implements the guest demo API over an in-memory family and photo store. */
 import {
   ALLOWED_PHOTO_MIME_TYPES,
   COUNTRY_CODES,
@@ -80,12 +81,18 @@ interface Schema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: { issues: { message: string }[] } };
 }
 
-/** A `204 No Content` response. */
+/**
+ * A `204 No Content` response.
+ * @returns an empty HTTP 204 response.
+ */
 function noContent(): Response {
   return new Response(null, { status: 204 });
 }
 
-/** The bare 404 the server's photo route sends (Express's `sendStatus(404)`). */
+/**
+ * The bare 404 the server's photo route sends (Express's `sendStatus(404)`).
+ * @returns a plain-text HTTP 404 response.
+ */
 function bareNotFound(): Response {
   return new Response("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
@@ -100,7 +107,13 @@ function validate<T>(schema: Schema<T>, body: unknown): { data: T } | { response
   const parsed = schema.safeParse(body);
   // Same message format as the server: every issue's message, comma-separated.
   if (!parsed.success) {
-    return { response: error(400, parsed.error.issues.map((issue) => issue.message).join(", ")) };
+    return { response: error(400, parsed.error.issues.map(
+      /**
+       * Builds the representation for each entry.
+       * @param issue - the validation issue being reported.
+       * @returns the converted record or lookup entry.
+       */
+      (issue) => issue.message).join(", ")) };
   }
   return { data: parsed.data };
 }
@@ -140,7 +153,13 @@ export function createFakeApi(store: DemoStore, options: FakeApiOptions): FakeAp
    * @returns the Person, or undefined.
    */
   function findPerson(id: string): DemoPerson | undefined {
-    return store.people.find((person) => person.id === id);
+    return store.people.find(
+      /**
+       * Finds the record with the matching identifier.
+       * @param person - the Person being displayed or modified.
+       * @returns whether this is the desired entry.
+       */
+      (person) => person.id === id);
   }
 
   /**
@@ -150,7 +169,14 @@ export function createFakeApi(store: DemoStore, options: FakeApiOptions): FakeAp
   function deletePhoto(profilePicturePath: string | null): void {
     // No photo on record: nothing to remove.
     if (!profilePicturePath) return;
-    store.photos.delete(profilePicturePath.slice("uploads/".length));
+    const fileName = profilePicturePath.slice("uploads/".length);
+    const blob = store.photos.get(fileName);
+    if (!blob) return;
+    // Object URLs keep browser resources alive until revoked, even after the Blob leaves the store.
+    const url = store.photoUrls.get(blob);
+    if (url) URL.revokeObjectURL(url);
+    store.photoUrls.delete(blob);
+    store.photos.delete(fileName);
   }
 
   /**
@@ -160,13 +186,22 @@ export function createFakeApi(store: DemoStore, options: FakeApiOptions): FakeAp
    */
   function removePerson(id: string): void {
     const person = findPerson(id);
-    store.people = store.people.filter((candidate) => candidate.id !== id);
+    store.people = store.people.filter(
+      /**
+       * Updates the demo store after deleting a Person.
+       * @param candidate - a Person in the demo store.
+       * @returns true for every Person except the one being deleted.
+       */
+      (candidate) => candidate.id !== id);
     store.states.delete(id);
     store.countries.delete(id);
     deletePhoto(person?.profilePicturePath ?? null);
   }
 
-  /** `GET /api/people/allowance`. */
+  /**
+   * `GET /api/people/allowance`.
+   * @returns the demo User’s current number of People and the maximum allowed.
+   */
   function allowance(): Response {
     const body: PeopleAllowance = { owned: store.people.length, max: MAX_PEOPLE_PER_USER };
     return json(200, body);
@@ -237,7 +272,13 @@ export function createFakeApi(store: DemoStore, options: FakeApiOptions): FakeAp
   async function uploadPhoto(person: DemoPerson, init: RequestInit | undefined): Promise<Response> {
     const form = init?.body instanceof FormData ? init.body : null;
     // Multer accepts exactly one file field, named "photo"; any other file field is refused.
-    const strayFile = form && [...form.entries()].some(([name, value]) => name !== "photo" && typeof value !== "string");
+    const strayFile = form && [...form.entries()].some(
+      /**
+       * Identifies file parts the live upload handler would reject.
+       * @param entry - the multipart field name and its submitted value.
+       * @returns true for a file part named something other than photo.
+       */
+      ([name, value]) => name !== "photo" && typeof value !== "string");
     if (strayFile) return error(400, "Unexpected field");
 
     const file = form?.get("photo");
@@ -258,8 +299,10 @@ export function createFakeApi(store: DemoStore, options: FakeApiOptions): FakeAp
       return error(400, "Photo couldn't be read as an image.");
     }
 
+    // Deletion can finish while the browser is decoding the photo.
+    if (!findPerson(person.id)) return error(404, "Person not found");
     const fileName = `${newId(store, "photo")}${EXTENSION_BY_MIME_TYPE[file.type]}`;
-    // The replaced photo has no owner any more, so it goes (the server's GET would 404 it anyway).
+    // Release the replaced photo's bytes and object URL together.
     deletePhoto(person.profilePicturePath);
     store.photos.set(fileName, shrunk);
     person.profilePicturePath = `uploads/${fileName}`;
@@ -331,9 +374,28 @@ export function createFakeApi(store: DemoStore, options: FakeApiOptions): FakeAp
   function bulkRoute(byPerson: Map<string, Set<string>>, key: "stateCodes" | "countryCodes"): Response {
     // Keep People with visits, sort by id as the server does, and shape each entry.
     const entries = [...byPerson]
-      .filter(([, codes]) => codes.size > 0)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([personId, codes]) => ({ personId, [key]: [...codes] }));
+      .filter(
+        /**
+         * Omits empty visit lists from the bulk API response.
+         * @param entry - a Person ID and its set of visited codes.
+         * @returns true when the set contains at least one visit.
+         */
+        ([, codes]) => codes.size > 0)
+      .sort(
+        /**
+         * Orders the current entries for consistent display.
+         * @param props - the supplied inputs.
+         * @param input2 - the second supplied input.
+         * @returns the relative order of the two entries.
+         */
+        ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(
+        /**
+         * Builds the representation for each entry.
+         * @param props - the supplied inputs.
+         * @returns the converted record or lookup entry.
+         */
+        ([personId, codes]) => ({ personId, [key]: [...codes] }));
     return json(200, entries);
   }
 
@@ -346,7 +408,13 @@ export function createFakeApi(store: DemoStore, options: FakeApiOptions): FakeAp
     // Only a single file name is a photo; nested paths and the bare folder are not found.
     if (segments.length !== 1) return bareNotFound();
     const [fileName] = segments;
-    const inUse = store.people.some((person) => person.profilePicturePath === `uploads/${fileName}`);
+    const inUse = store.people.some(
+      /**
+       * Checks that a requested demo photo belongs to a Person.
+       * @param person - a Person in the demo store.
+       * @returns true when their stored photo path matches the request.
+       */
+      (person) => person.profilePicturePath === `uploads/${fileName}`);
     const blob = store.photos.get(fileName);
     // Not used by any Person, or not there: both look the same to the caller.
     if (!inUse || !blob) return bareNotFound();
@@ -430,9 +498,21 @@ export function createFakeApi(store: DemoStore, options: FakeApiOptions): FakeAp
   }
 
   return {
+    /**
+     * Dispatches a simulated request after the demo’s configured response delay.
+     * @param method - the HTTP verb or sign-in method being handled.
+     * @param url - the requested URL.
+     * @param init - the optional fetch request settings.
+     * @returns the simulated HTTP response.
+     */
     async handle(method, url, init) {
       // Wait first, so every answer (errors included) takes as long as a real round trip.
-      if (options.delayMs) await new Promise((resolve) => setTimeout(resolve, options.delayMs));
+      if (options.delayMs) await new Promise(
+        /**
+         * Captures or completes the asynchronous operation’s result.
+         * @param resolve - completes the pending promise.
+         */
+        (resolve) => setTimeout(resolve, options.delayMs));
 
       const upperMethod = method.toUpperCase();
       // Split the path into decoded parts, ignoring empty ones (Express ignores a trailing slash).

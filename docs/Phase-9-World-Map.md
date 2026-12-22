@@ -89,7 +89,7 @@ Mirrors `MapPage`:
 - Person `<select>` plus a "n/195 countries" counter, in a row that wraps (the longer countries badge overflows a 390px-wide phone otherwise).
 - `ContinentSelector`, default **World**. The selected view is kept when switching person.
 - In the World view, a muted hint below the selector: "Pick a continent to mark countries."
-- `WorldMap` with the selected person's color and `onToggleCountry` → optimistic toggle with rollback (re-fetch) on failure, identical to `MapPage.handleToggleState`.
+- `WorldMap` uses the selected Person's color. On a continent, **Edit country visits** offers keyboard-operable checkboxes for the same visits, including microstates. US and World share `useVisitEditor`, which waits for the selected Person's visits, serializes edits, and reloads the snapshot after a failed write.
 
 ## Out of scope for this phase
 

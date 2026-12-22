@@ -1,8 +1,9 @@
+/** Transactional operations that preserve the Primary Person and their visits. */
 import type { Person } from "@prisma/client";
 import type { CreatePersonInput } from "@familypassportmap/shared";
 import { findEditablePerson, findOwnedPerson, insertOwnedPerson, signedInActor, type Actor } from "./access.js";
 import { prisma } from "./db.js";
-import { deletePhotoFile } from "./photos.js";
+import { deleteUnreferencedPhoto } from "./photos.js";
 
 // Operations that keep the Primary Person rule true: every User has exactly one Primary
 // Person, which only the welcome step creates, only Claim replaces, and nothing deletes on
@@ -20,7 +21,13 @@ import { deletePhotoFile } from "./photos.js";
  */
 export async function createPrimaryPerson(actor: Actor | null, data: CreatePersonInput): Promise<Person | null> {
   const owner = signedInActor(actor, "createPrimaryPerson");
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction(
+    /**
+     * Checks the Primary Person rule before writing the record.
+     * @param tx - the Prisma client for the active transaction.
+     * @returns the committed record or business-rule outcome.
+     */
+    async (tx) => {
     const user = await tx.user.findUniqueOrThrow({ where: { id: owner.userId } });
     // Already done the welcome step — there's exactly one Primary Person per User.
     if (user.primaryPersonId) return null;
@@ -49,7 +56,13 @@ export type ClaimResult =
  */
 export async function claimPerson(actor: Actor | null, personId: string): Promise<ClaimResult> {
   const claimant = signedInActor(actor, "claimPerson");
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(
+    /**
+     * Checks or updates photo references in the same transaction as the Person or account change.
+     * @param tx - the Prisma client for the active transaction.
+     * @returns the committed record or business-rule outcome.
+     */
+    async (tx) => {
     // Re-checked inside the transaction so ownership can't change between check and write.
     const target = await findOwnedPerson(claimant, personId, tx);
     if (!target) return { outcome: "notOwned" as const };
@@ -69,18 +82,54 @@ export async function claimPerson(actor: Actor | null, personId: string): Promis
         tx.visitedState.findMany({ where: { personId: oldPrimary.id } }),
         tx.visitedCountry.findMany({ where: { personId: oldPrimary.id } }),
       ]);
-      const haveStates = new Set(targetStates.map((row) => row.stateCode));
-      const haveCountries = new Set(targetCountries.map((row) => row.countryCode));
+      const haveStates = new Set(targetStates.map(
+        /**
+         * Builds the representation for each entry.
+         * @param row - the record or rendered row being processed.
+         * @returns the mapped visit code or record.
+         */
+        (row) => row.stateCode));
+      const haveCountries = new Set(targetCountries.map(
+        /**
+         * Builds the representation for each entry.
+         * @param row - the record or rendered row being processed.
+         * @returns the mapped visit code or record.
+         */
+        (row) => row.countryCode));
       // Only the old Primary Person's visits the target lacks, each with its original date.
       await tx.visitedState.createMany({
         data: oldStates
-          .filter((row) => !haveStates.has(row.stateCode))
-          .map((row) => ({ personId: target.id, stateCode: row.stateCode, visitedAt: row.visitedAt })),
+          .filter(
+            /**
+             * Finds state visits to copy to the new Primary Person.
+             * @param row - an old Primary Person's state visit.
+             * @returns true when the target has no visit for that state.
+             */
+            (row) => !haveStates.has(row.stateCode))
+          .map(
+            /**
+             * Builds the destination visit row while retaining the original visit date.
+             * @param row - the record or rendered row being processed.
+             * @returns the mapped visit code or record.
+             */
+            (row) => ({ personId: target.id, stateCode: row.stateCode, visitedAt: row.visitedAt })),
       });
       await tx.visitedCountry.createMany({
         data: oldCountries
-          .filter((row) => !haveCountries.has(row.countryCode))
-          .map((row) => ({ personId: target.id, countryCode: row.countryCode, visitedAt: row.visitedAt })),
+          .filter(
+            /**
+             * Finds country visits to copy to the new Primary Person.
+             * @param row - an old Primary Person's country visit.
+             * @returns true when the target has no visit for that country.
+             */
+            (row) => !haveCountries.has(row.countryCode))
+          .map(
+            /**
+             * Builds the destination visit row while retaining the original visit date.
+             * @param row - the record or rendered row being processed.
+             * @returns the mapped visit code or record.
+             */
+            (row) => ({ personId: target.id, countryCode: row.countryCode, visitedAt: row.visitedAt })),
       });
     }
 
@@ -94,7 +143,7 @@ export async function claimPerson(actor: Actor | null, personId: string): Promis
 
   // Files aren't transactional: only remove the old photo once the database change is final.
   if (result.outcome === "claimed") {
-    await deletePhotoFile(result.removedPhotoPath);
+    await deleteUnreferencedPhoto(result.removedPhotoPath);
     return { outcome: "claimed", person: result.person };
   }
   return result;
@@ -114,14 +163,24 @@ export type DeletePersonResult = "deleted" | "isPrimary" | "notFound";
  */
 export async function deletePersonUnlessPrimary(actor: Actor | null, personId: string): Promise<DeletePersonResult> {
   const deleter = signedInActor(actor, "deletePersonUnlessPrimary");
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(
+    /**
+     * Checks or updates photo references in the same transaction as the Person or account change.
+     * @param tx - the Prisma client for the active transaction.
+     * @returns the committed record or business-rule outcome.
+     */
+    async (tx) => {
     // Missing or not editable: same 404 the route guard gives.
-    if (!(await findEditablePerson(deleter, personId, tx))) return "notFound";
+    const person = await findEditablePerson(deleter, personId, tx);
+    if (!person) return { outcome: "notFound" as const };
     const user = await tx.user.findUniqueOrThrow({ where: { id: deleter.userId } });
     // The actor's Primary Person is them: never deleted on its own.
-    if (user.primaryPersonId === personId) return "isPrimary";
+    if (user.primaryPersonId === personId) return { outcome: "isPrimary" as const };
     // Visits cascade with the Person.
     await tx.person.delete({ where: { id: personId } });
-    return "deleted";
+    return { outcome: "deleted" as const, photoPath: person.profilePicturePath };
   });
+  // The file is only eligible for cleanup after the Person and their visits are gone.
+  if (result.outcome === "deleted") await deleteUnreferencedPhoto(result.photoPath);
+  return result.outcome;
 }

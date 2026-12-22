@@ -1,3 +1,4 @@
+/** Public privacy notices for the authenticated app and the guest demo. */
 import type { ReactNode } from "react";
 import { isDemo } from "../demoMode";
 
@@ -5,6 +6,7 @@ import { isDemo } from "../demoMode";
  * One titled section of the privacy page.
  * @param title - the section heading.
  * @param children - the section's body text.
+ * @returns the rendered page.
  */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -20,6 +22,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * and how to delete it. Reachable without signing in (linked from the sign-in page), and its
  * URL is the privacy-policy link registered with Microsoft, Google and GitHub. The guest demo
  * shows a short notice instead, since nothing leaves the browser there.
+ * @returns the rendered page.
  */
 export function PrivacyPage() {
   // The guest demo stores nothing anywhere, so it has its own short notice instead.
@@ -64,6 +67,7 @@ export function PrivacyPage() {
 
       <Section title="Deleting your data">
         <p>Choose <strong>Delete account</strong> from the account menu to permanently delete your account and everything in it: all your People, their visits, their photos, and every sign-in method. This can't be undone.</p>
+        <p>Copies in existing backups expire on the server's backup schedule.</p>
       </Section>
     </article>
   );

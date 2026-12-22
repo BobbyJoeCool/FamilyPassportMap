@@ -1,3 +1,4 @@
+/** Public WebAuthn options and verification routes for registration and sign-in. */
 import crypto from "node:crypto";
 import { Router, type CookieOptions, type Request, type Response } from "express";
 import {
@@ -12,6 +13,7 @@ import { DEFAULT_PASSKEY_NAME, passkeyNameSchema, safeReturnTo, type SignInResul
 import { prisma } from "../db.js";
 import { appBaseUrl } from "./config.js";
 import { landingPath, startSession, WELCOME_PATH } from "./signInMethods.js";
+import { createPendingChallenges, type PasskeyChallenge } from "./pendingChallenges.js";
 
 // Passkeys (Phase 13), built on @simplewebauthn/server. A passkey is a key pair the visitor's device
 // (or password manager) creates for this site: the private key never leaves the device, and the
@@ -35,20 +37,9 @@ const CHALLENGE_LIFETIME_MS = 5 * 60 * 1000;
 /** Cookie that ties a browser to its pending challenge. */
 const CHALLENGE_COOKIE = "fpm_passkey";
 
-/** A challenge waiting for the browser's answer. */
-interface PendingChallenge {
-  challenge: string;
-  purpose: "register" | "sign-in";
-  /** Registering while signed in (adding a passkey): the User it's for. Null when signing up. */
-  userId: string | null;
-  expiresAt: number;
-}
-
-/**
- * Pending challenges, by the random id in the browser's cookie. In memory is enough for one server:
- * a restart only means a visitor midway through has to press the button again.
- */
-const pendingChallenges = new Map<string, PendingChallenge>();
+// Pending requests share a memory budget on the single server. At capacity, new attempts
+// replace the oldest request unless the browser has one of its own to replace.
+const pendingChallenges = createPendingChallenges(1_000, CHALLENGE_LIFETIME_MS);
 
 /**
  * Cookie settings for the challenge cookie: only sent to the passkey routes, gone in 5 minutes.
@@ -66,16 +57,12 @@ function challengeCookieOptions(): CookieOptions {
 
 /**
  * Remembers a new challenge and gives the browser its cookie.
+ * @param req - the request and any previous challenge cookie.
  * @param res - the response to set the cookie on.
  * @param pending - the challenge and what it's for.
  */
-function rememberChallenge(res: Response, pending: Omit<PendingChallenge, "expiresAt">): void {
-  // Forget expired challenges while we're here, so the map can't grow without limit.
-  const now = Date.now();
-  for (const [id, entry] of pendingChallenges) if (entry.expiresAt <= now) pendingChallenges.delete(id);
-
-  const id = crypto.randomBytes(16).toString("base64url");
-  pendingChallenges.set(id, { ...pending, expiresAt: now + CHALLENGE_LIFETIME_MS });
+function rememberChallenge(req: Request, res: Response, pending: PasskeyChallenge): void {
+  const id = pendingChallenges.issue(pending, req.cookies?.[CHALLENGE_COOKIE]);
   res.cookie(CHALLENGE_COOKIE, id, challengeCookieOptions());
 }
 
@@ -86,16 +73,9 @@ function rememberChallenge(res: Response, pending: Omit<PendingChallenge, "expir
  * @param purpose - what the challenge must have been made for.
  * @returns the challenge, or null if missing, expired, or made for something else.
  */
-function takeChallenge(req: Request, res: Response, purpose: PendingChallenge["purpose"]): PendingChallenge | null {
-  const id: unknown = req.cookies?.[CHALLENGE_COOKIE];
+function takeChallenge(req: Request, res: Response, purpose: PasskeyChallenge["purpose"]): PasskeyChallenge | null {
   res.clearCookie(CHALLENGE_COOKIE, challengeCookieOptions());
-  // No cookie: this browser never asked for options.
-  if (typeof id !== "string") return null;
-  const pending = pendingChallenges.get(id);
-  pendingChallenges.delete(id);
-  // Unknown, expired, or a sign-in challenge used to register (or the other way round).
-  if (!pending || pending.expiresAt <= Date.now() || pending.purpose !== purpose) return null;
-  return pending;
+  return pendingChallenges.take(req.cookies?.[CHALLENGE_COOKIE], purpose);
 }
 
 /**
@@ -123,6 +103,8 @@ const EXPIRED_MESSAGE = "That took too long. Try again.";
  * `POST /api/auth/passkey/register/options` — start creating a passkey: for a new account when
  * signed out, or to add to the account when signed in. Answers the options the browser passes to
  * the device.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 passkeyRouter.post("/register/options", async (req, res) => {
   const { rpID } = relyingParty();
@@ -140,11 +122,17 @@ passkeyRouter.post("/register/options", async (req, res) => {
     userName: user ? user.email || user.displayName || "FamilyPassportMap account" : "FamilyPassportMap account",
     // No attestation: we don't need to know which brand of device made it.
     attestationType: "none",
-    excludeCredentials: existing.map((passkey) => ({ id: passkey.credentialId, transports: parseTransports(passkey.transports) })),
+    excludeCredentials: existing.map(
+      /**
+       * Converts the registered passkey to a credential exclusion for this browser.
+       * @param passkey - the stored passkey credential.
+       * @returns the credential descriptor sent to the browser.
+       */
+      (passkey) => ({ id: passkey.credentialId, transports: parseTransports(passkey.transports) })),
     // Discoverable ("resident") keys, so signing in needs no username; verification preferred.
     authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
   });
-  rememberChallenge(res, { challenge: options.challenge, purpose: "register", userId: user?.id ?? null });
+  rememberChallenge(req, res, { challenge: options.challenge, purpose: "register", userId: user?.id ?? null });
   res.json(options);
 });
 
@@ -152,6 +140,8 @@ passkeyRouter.post("/register/options", async (req, res) => {
  * `POST /api/auth/passkey/register/verify` with `{ response, name? }` — check the device's new
  * passkey and store its public key. Signed out, that creates a new account (signed in, answers
  * `{ redirectTo: "/welcome" }`); signed in, it's added to the account (`204`).
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 passkeyRouter.post("/register/verify", async (req, res) => {
   const pending = takeChallenge(req, res, "register");
@@ -223,17 +213,21 @@ passkeyRouter.post("/register/verify", async (req, res) => {
 /**
  * `POST /api/auth/passkey/signin/options` — start signing in with a passkey. No username: the
  * browser offers whichever passkeys it has for this site.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
-passkeyRouter.post("/signin/options", async (_req, res) => {
+passkeyRouter.post("/signin/options", async (req, res) => {
   const { rpID } = relyingParty();
   const options = await generateAuthenticationOptions({ rpID, userVerification: "preferred" });
-  rememberChallenge(res, { challenge: options.challenge, purpose: "sign-in", userId: null });
+  rememberChallenge(req, res, { challenge: options.challenge, purpose: "sign-in", userId: null });
   res.json(options);
 });
 
 /**
  * `POST /api/auth/passkey/signin/verify` with `{ response, returnTo }` — check the device's
  * signature with the stored public key, then sign in as the passkey's User.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 passkeyRouter.post("/signin/verify", async (req, res) => {
   const pending = takeChallenge(req, res, "sign-in");

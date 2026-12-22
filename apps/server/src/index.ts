@@ -1,9 +1,10 @@
+/** Validates startup configuration, maintains local photos, and starts the API. */
 import "dotenv/config";
 import { app } from "./app.js";
 import { startupProblems } from "./auth/config.js";
 import { isE2eFakeAuthMisconfigured } from "./auth/e2eFakeAuth.js";
 import { UPLOADS_DIR } from "./env.js";
-import { shrinkOversizedPhotos } from "./photos.js";
+import { reconcileOrphanedPhotos, shrinkOversizedPhotos } from "./photos.js";
 
 // Prefer the platform-assigned PORT (e.g. Azure App Service) if present; otherwise use
 // the local development default.
@@ -22,6 +23,14 @@ if (process.env.NODE_ENV === "production" && problems.length > 0) {
   throw new Error(`Refusing to start: ${problems.join("; ")}`);
 }
 
+// Before opening the listener, clean up abandoned uploads where the database matches the upload directory.
+try {
+  const removed = await reconcileOrphanedPhotos();
+  if (removed > 0) console.log(`Removed ${removed} unreferenced photo(s)`);
+} catch (error) {
+  console.error("Reconciling stored photos failed:", error);
+}
+
 // Shrink any photos uploaded before uploads were shrunk (Phase 12). Runs every start but
 // finds nothing to do once they're all small. A failure here is logged, never fatal — a
 // photo cleanup must not keep the site down.
@@ -38,6 +47,6 @@ try {
  * `app.ts` only builds the app, it never starts it, so it can be imported by tests
  * (see apps/server/tests) without also binding a port.
  */
-app.listen(port, () => {
+app.listen(port, /** Reports that the local listener is ready. */ () => {
   console.log(`FamilyPassportMap server listening on http://localhost:${port}`);
 });

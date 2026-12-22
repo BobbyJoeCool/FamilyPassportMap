@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+/** People management, including optional photos and Primary Person actions. */
+import { useEffect, useRef, useState } from "react";
 import type { PeopleAllowance, Person } from "@familypassportmap/shared";
 import { COUNTRIES, PEOPLE_CAP_MESSAGE } from "@familypassportmap/shared";
 import {
@@ -20,6 +21,7 @@ const DEFAULT_COLOR = "#3366cc";
 /**
  * The People page: add, edit, and delete family members, each shown with their avatar,
  * name, and visited-state and visited-country counts.
+ * @returns the rendered page.
  */
 export function PeoplePage() {
   const [people, setPeople] = useState<Person[]>([]);
@@ -33,6 +35,8 @@ export function PeoplePage() {
   const [newColor, setNewColor] = useState(DEFAULT_COLOR);
   const [newColorTouched, setNewColorTouched] = useState(false);
   const [newPhoto, setNewPhoto] = useState<File | null>(null);
+  const newPhotoInput = useRef<HTMLInputElement>(null);
+  const [photoProblem, setPhotoProblem] = useState<{ id: string; name: string; reason: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
@@ -44,7 +48,7 @@ export function PeoplePage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [claimingId, setClaimingId] = useState<string | null>(null);
 
-  useEffect(() => {
+  useEffect(/** Refreshes People and allowances when the page opens. */ () => {
     refresh();
   }, []);
 
@@ -79,7 +83,13 @@ export function PeoplePage() {
    * @returns the number of states on record for them, or 0 if they have none.
    */
   function stateCountFor(personId: string): number {
-    return visits.find((v) => v.personId === personId)?.stateCodes.length ?? 0;
+    return visits.find(
+      /**
+       * Identifies the state visit row for the requested Person.
+       * @param v - the visit row being inspected.
+       * @returns whether this is the desired entry.
+       */
+      (v) => v.personId === personId)?.stateCodes.length ?? 0;
   }
 
   /**
@@ -88,7 +98,13 @@ export function PeoplePage() {
    * @returns the number of countries on record for them, or 0 if they have none.
    */
   function countryCountFor(personId: string): number {
-    return countries.find((c) => c.personId === personId)?.countryCodes.length ?? 0;
+    return countries.find(
+      /**
+       * Identifies the country visit row for the requested Person.
+       * @param c - a Person’s row of visited country codes.
+       * @returns whether this is the desired entry.
+       */
+      (c) => c.personId === personId)?.countryCodes.length ?? 0;
   }
 
   /**
@@ -113,7 +129,7 @@ export function PeoplePage() {
 
   /**
    * Submits the "Add a person" form: creates the person, then uploads their photo if one
-   * was chosen.
+   * was chosen. A photo failure leaves the saved Person visible and refers to their Edit action.
    * @param event - the form submit event.
    */
   async function handleAdd(event: React.FormEvent) {
@@ -122,17 +138,23 @@ export function PeoplePage() {
 
     setSubmitting(true);
     setError(null);
+    setPhotoProblem(null);
     try {
       const person = await createPerson({ name: newName.trim(), colorHex: newColor });
-      // Photo upload is a separate request, only made if a photo was actually chosen.
-      if (newPhoto) {
-        await uploadPersonPhoto(person.id, newPhoto);
-      }
       setNewName("");
       setNewColor(DEFAULT_COLOR);
       setNewColorTouched(false);
       setNewPhoto(null);
+      if (newPhotoInput.current) newPhotoInput.current.value = "";
       setFormErrors({});
+      // The Person is committed regardless of the optional image's outcome.
+      if (newPhoto) {
+        try {
+          await uploadPersonPhoto(person.id, newPhoto);
+        } catch (err) {
+          setPhotoProblem({ id: person.id, name: person.name, reason: err instanceof Error ? err.message : "Failed to upload photo" });
+        }
+      }
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add person");
@@ -182,6 +204,13 @@ export function PeoplePage() {
     setError(null);
     try {
       await uploadPersonPhoto(id, file);
+      setPhotoProblem(
+        /**
+         * Clears the photo warning only for the affected Person.
+         * @param previous - the current optional photo warning.
+         * @returns the retained warning, or null after the affected Person is updated.
+         */
+        (previous) => previous?.id === id ? null : previous);
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to upload photo");
@@ -196,6 +225,13 @@ export function PeoplePage() {
     setError(null);
     try {
       await deletePerson(id);
+      setPhotoProblem(
+        /**
+         * Clears the photo warning only for the affected Person.
+         * @param previous - the current optional photo warning.
+         * @returns the retained warning, or null after the affected Person is updated.
+         */
+        (previous) => previous?.id === id ? null : previous);
       setDeletingId(null);
       await refresh();
     } catch (err) {
@@ -222,16 +258,28 @@ export function PeoplePage() {
     }
   }
 
-  const currentPrimary = people.find((person) => person.isPrimary);
+  const currentPrimary = people.find(
+    /**
+     * Finds the Primary Person.
+     * @param person - the Person being displayed or modified.
+     * @returns whether this is the desired entry.
+     */
+    (person) => person.isPrimary);
 
   return (
     <div>
       <h1 className="text-2xl md:text-3xl font-bold mb-6">People</h1>
 
       {error && (
-        <div className="mb-4 px-4 py-3 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-sm">
+        <div role="alert" className="mb-4 px-4 py-3 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-sm">
           {error}
         </div>
+      )}
+      {photoProblem && (
+        <p role="status" className="mb-4 text-sm text-[var(--color-text-muted)]">
+          {photoProblem.name} was added. Open Edit on their row to retry the photo.
+          <span className="block">{photoProblem.reason}</span>
+        </p>
       )}
 
       <form onSubmit={handleAdd} className="mb-8 p-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-card)]">
@@ -239,12 +287,23 @@ export function PeoplePage() {
         {/* At the cap, explain why the form below is disabled. */}
         {atPeopleCap && <p className="mb-3 text-sm text-[var(--color-text-muted)]">{PEOPLE_CAP_MESSAGE}</p>}
         {/* A disabled fieldset turns off every input and the button at once. */}
-        <fieldset disabled={atPeopleCap} className="flex flex-col sm:flex-row gap-3 items-start sm:items-end disabled:opacity-50">
+        <fieldset disabled={atPeopleCap || submitting} className="flex flex-col sm:flex-row gap-3 items-start sm:items-end disabled:opacity-50">
           <label className="flex flex-col gap-1 text-sm font-medium flex-1 min-w-0">
             Name
             <input
               value={newName}
-              onChange={(e) => { setNewName(e.target.value); setFormErrors((p) => ({ ...p, name: "" })); }}
+              onChange={
+                /**
+                 * Updates the new name from the form control.
+                 * @param e - the current event.
+                 */
+                (e) => { setNewName(e.target.value); setFormErrors(
+                /**
+                 * Clears the affected field error while retaining other validation feedback.
+                 * @param p - the current validation errors by field.
+                 * @returns the remaining validation errors.
+                 */
+                (p) => ({ ...p, name: "" })); }}
               className={`px-3 py-2 rounded-md border bg-[var(--color-bg)] text-[var(--color-text)] text-base ${formErrors.name ? "border-[var(--color-danger)]" : "border-[var(--color-border)]"}`}
               placeholder="e.g. Alice"
             />
@@ -255,10 +314,16 @@ export function PeoplePage() {
             <input
               type="color"
               value={newColor}
-              onChange={(e) => {
+              onChange={/** Updates the new color from the form control. @param e - the current event. */ (e) => {
                 setNewColor(e.target.value);
                 setNewColorTouched(true);
-                setFormErrors((p) => ({ ...p, color: "" }));
+                setFormErrors(
+                  /**
+                   * Clears the affected field error while retaining other validation feedback.
+                   * @param p - the current validation errors by field.
+                   * @returns the remaining validation errors.
+                   */
+                  (p) => ({ ...p, color: "" }));
               }}
               className={`w-10 h-10 rounded cursor-pointer border ${formErrors.color ? "border-[var(--color-danger)]" : "border-[var(--color-border)]"}`}
             />
@@ -268,8 +333,20 @@ export function PeoplePage() {
             Photo
             <input
               type="file"
+              ref={newPhotoInput}
               accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => { setNewPhoto(e.target.files?.[0] ?? null); setFormErrors((p) => ({ ...p, photo: "" })); }}
+              onChange={
+                /**
+                 * Updates the new photo from the form control.
+                 * @param e - the current event.
+                 */
+                (e) => { setNewPhoto(e.target.files?.[0] ?? null); setFormErrors(
+                /**
+                 * Clears the affected field error while retaining other validation feedback.
+                 * @param p - the current validation errors by field.
+                 * @returns the remaining validation errors.
+                 */
+                (p) => ({ ...p, photo: "" })); }}
               className="text-sm text-[var(--color-text-muted)]"
             />
             {formErrors.photo && <span className="text-xs text-[var(--color-danger)]">{formErrors.photo}</span>}
@@ -291,7 +368,13 @@ export function PeoplePage() {
         <p className="text-[var(--color-text-muted)]">No one added yet. Use the form above to add your first family member.</p>
       ) : (
         <ul className="space-y-2">
-          {people.map((person) => (
+          {people.map(
+            /**
+             * Keeps editing and confirmation controls attached to the affected Person.
+             * @param person - the Person identified by the row.
+             * @returns the Person row in its current view, edit, or confirmation state.
+             */
+            (person) => (
             <li
               key={person.id}
               className="flex items-center gap-3 p-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-card)]"
@@ -303,19 +386,19 @@ export function PeoplePage() {
                 <div className="flex flex-col sm:flex-row gap-2 flex-1 min-w-0 items-start sm:items-center">
                   <input
                     value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
+                    onChange={/** Copies the edited Person’s name from the form control. @param e - the current event. */ (e) => setEditName(e.target.value)}
                     className="px-2 py-1 rounded border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text)] text-sm flex-1 min-w-0"
                   />
                   <input
                     type="color"
                     value={editColor}
-                    onChange={(e) => setEditColor(e.target.value)}
+                    onChange={/** Copies the edited Person’s chosen color from the form control. @param e - the current event. */ (e) => setEditColor(e.target.value)}
                     className="w-8 h-8 rounded cursor-pointer border border-[var(--color-border)]"
                   />
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => {
+                    onChange={/** Uploads the selected replacement photo for this Person. @param e - the current event. */ (e) => {
                       const file = e.target.files?.[0];
                       if (file) handleEditPhoto(person.id, file);
                     }}
@@ -323,14 +406,14 @@ export function PeoplePage() {
                   />
                   <div className="flex gap-2">
                     <button
-                      onClick={() => handleSaveEdit(person.id)}
+                      onClick={/** Runs the save edit action when activated. */ () => handleSaveEdit(person.id)}
                       disabled={saving}
                       className="px-3 py-1 rounded bg-[var(--color-primary)] text-white text-sm hover:bg-[var(--color-primary-hover)] disabled:opacity-50 transition-colors"
                     >
                       {saving ? "Saving…" : "Save"}
                     </button>
                     <button
-                      onClick={() => setEditingId(null)}
+                      onClick={/** Closes the pending edit or confirmation for this row. */ () => setEditingId(null)}
                       className="px-3 py-1 rounded border border-[var(--color-border)] text-sm hover:bg-[var(--color-bg-card)] transition-colors"
                     >
                       Cancel
@@ -342,13 +425,13 @@ export function PeoplePage() {
                   <span className="text-sm">Delete <strong>{person.name}</strong>? Their visited states and countries will also be removed.</span>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => handleDelete(person.id)}
+                      onClick={/** Runs the delete action when activated. */ () => handleDelete(person.id)}
                       className="px-3 py-1 rounded bg-[var(--color-danger)] text-white text-sm hover:bg-[var(--color-danger-hover)] transition-colors"
                     >
                       Confirm delete
                     </button>
                     <button
-                      onClick={() => setDeletingId(null)}
+                      onClick={/** Closes the pending edit or confirmation for this row. */ () => setDeletingId(null)}
                       className="px-3 py-1 rounded border border-[var(--color-border)] text-sm hover:bg-[var(--color-bg-card)] transition-colors"
                     >
                       Cancel
@@ -365,13 +448,13 @@ export function PeoplePage() {
                   </span>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => handleClaim(person.id)}
+                      onClick={/** Runs the claim action when activated. */ () => handleClaim(person.id)}
                       className="px-3 py-1 rounded bg-[var(--color-primary)] text-white text-sm hover:bg-[var(--color-primary-hover)] transition-colors"
                     >
                       Set as me
                     </button>
                     <button
-                      onClick={() => setClaimingId(null)}
+                      onClick={/** Closes the pending edit or confirmation for this row. */ () => setClaimingId(null)}
                       className="px-3 py-1 rounded border border-[var(--color-border)] text-sm hover:bg-[var(--color-bg-card)] transition-colors"
                     >
                       Cancel
@@ -396,7 +479,7 @@ export function PeoplePage() {
                   {/* Up to three buttons: let them wrap rather than squeeze on phones. */}
                   <div className="flex flex-wrap justify-end gap-2">
                     <button
-                      onClick={() => startEdit(person)}
+                      onClick={/** Runs the start edit action when activated. */ () => startEdit(person)}
                       className="px-3 py-1 rounded border border-[var(--color-border)] text-sm hover:bg-[var(--color-bg-card)] transition-colors"
                     >
                       Edit
@@ -406,13 +489,13 @@ export function PeoplePage() {
                     {!person.isPrimary && (
                       <>
                         <button
-                          onClick={() => setClaimingId(person.id)}
+                          onClick={/** Updates claiming id when the control is activated. */ () => setClaimingId(person.id)}
                           className="px-3 py-1 rounded border border-[var(--color-border)] text-sm hover:bg-[var(--color-bg-card)] transition-colors"
                         >
                           Set as me
                         </button>
                         <button
-                          onClick={() => setDeletingId(person.id)}
+                          onClick={/** Updates deleting id when the control is activated. */ () => setDeletingId(person.id)}
                           className="px-3 py-1 rounded border border-[var(--color-danger)] text-[var(--color-danger)] text-sm hover:bg-[var(--color-danger)] hover:text-white transition-colors"
                         >
                           Delete

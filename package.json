@@ -1,11 +1,11 @@
 {
   "name": "familypassportmap",
   "private": true,
-  "version": "2.5.0",
+  "version": "2.6.0",
   "type": "module",
   "description": "Track which US states and countries you and your family have visited.",
   "engines": {
-    "node": ">=20"
+    "node": "24.x"
   },
   "workspaces": [
     "apps/*",

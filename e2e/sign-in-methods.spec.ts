@@ -1,3 +1,4 @@
+/** Exercises sign in methods in the browser. */
 import { expect, test, type Page } from "@playwright/test";
 import { api, completeFakeProvider, newUser, uniqueUserName } from "./helpers";
 
@@ -52,6 +53,10 @@ async function currentUserId(page: Page): Promise<string> {
   return (await api(page.request, "GET", "/api/me")).user.id;
 }
 
+/**
+ * Verifies that the sign-in page offers every method set up on the server.
+ * @param props - the supplied test fixtures (page).
+ */
 test("the sign-in page offers every method set up on the server", async ({ page }) => {
   await page.goto("/signin");
   for (const provider of ["Microsoft", "Google", "GitHub"]) {
@@ -63,6 +68,10 @@ test("the sign-in page offers every method set up on the server", async ({ page 
 });
 
 for (const provider of ["Google", "GitHub"]) {
+  /**
+   * Verifies that signing up with the selected provider lands on the welcome step, and signing in again returns to the account.
+   * @param props - the supplied test fixtures (page).
+   */
   test(`signing up with ${provider} lands on the welcome step, and signing in again returns to the account`, async ({ page }) => {
     const name = uniqueUserName(provider.toLowerCase());
     await page.goto("/signin");
@@ -80,6 +89,10 @@ for (const provider of ["Google", "GitHub"]) {
   });
 }
 
+/**
+ * Verifies that creating an account with a passkey, then signing back in with it.
+ * @param props - the supplied test fixtures (page).
+ */
 test("creating an account with a passkey, then signing back in with it", async ({ page }) => {
   await addVirtualAuthenticator(page);
   await page.goto("/signin");
@@ -94,6 +107,10 @@ test("creating an account with a passkey, then signing back in with it", async (
   expect(await currentUserId(page)).toBe(id);
 });
 
+/**
+ * Verifies that adding Google and a passkey to a Microsoft account and each then signs into it.
+ * @param props - the supplied test fixtures (page).
+ */
 test("adding Google and a passkey to a Microsoft account; each then signs into it", async ({ page }) => {
   await addVirtualAuthenticator(page);
   await newUser(page, "adder");
@@ -130,6 +147,10 @@ test("adding Google and a passkey to a Microsoft account; each then signs into i
   expect(await currentUserId(page)).toBe(id);
 });
 
+/**
+ * Verifies that removing methods down to the last one, which can't be removed.
+ * @param props - the supplied test fixtures (page).
+ */
 test("removing methods down to the last one, which can't be removed", async ({ page }) => {
   await newUser(page, "remover");
   await page.goto("/account/sign-in");
@@ -143,6 +164,32 @@ test("removing methods down to the last one, which can't be removed", async ({ p
   await expect(page.getByText("This is your only way to sign in, so it can't be removed. Add another first.")).toBeVisible();
 });
 
+/**
+ * Checks that an account whose provider has been disabled gets instructions for adding a working method.
+ * @param props - the browser page fixture.
+ */
+test("explains why an unavailable sign-in method cannot be removed until another is added", async ({ page }) => {
+  await newUser(page, "unavailable");
+  await page.route("**/api/auth/methods",
+    /**
+     * Simulates a deployment that no longer offers Microsoft sign-in.
+     * @param route - the browser's request for the available sign-in methods.
+     * @returns the response completion promise.
+     */
+    (route) => route.fulfill({ json: { providers: ["github"], passkeys: true } }));
+  await page.goto("/account/sign-in");
+
+  const method = page.getByRole("listitem").filter({ hasText: "Microsoft:" });
+  await expect(method.getByText("Unavailable for sign-in")).toBeVisible();
+  await expect(method.getByRole("button", { name: "Remove" })).toBeDisabled();
+  await expect(page.getByText("Add a working sign-in method before removing an existing one.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add GitHub" })).toBeVisible();
+});
+
+/**
+ * Verifies that adding a Google account that belongs to someone else says so, and changes nothing.
+ * @param props - the supplied test fixtures (page, browser).
+ */
 test("adding a Google account that belongs to someone else says so, and changes nothing", async ({ page, browser }) => {
   const googleName = uniqueUserName("owned");
   // Someone else signs up with that Google account first, in their own browser.
