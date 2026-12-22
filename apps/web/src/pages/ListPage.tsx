@@ -1,3 +1,4 @@
+/** Lists US states and the People who have visited them. */
 import { useEffect, useState } from "react";
 import type { Person } from "@familypassportmap/shared";
 import { US_STATES } from "@familypassportmap/shared";
@@ -8,6 +9,7 @@ import { PersonAvatar } from "../components/PersonAvatar";
 /**
  * The List page: every one of the 50 states, with each visited person's avatar shown
  * next to the states they've been to.
+ * @returns the rendered page.
  */
 export function ListPage() {
   const [people, setPeople] = useState<Person[]>([]);
@@ -15,14 +17,19 @@ export function ListPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useEffect(/** Synchronizes the view when its inputs change. */ () => {
     Promise.all([listPeople(), getAllVisits()])
-      .then(([loadedPeople, loadedVisits]) => {
+      .then(/** Stores the People and visit responses together for the view. @param props - the supplied inputs. */ ([loadedPeople, loadedVisits]) => {
         setPeople(loadedPeople);
         setVisits(loadedVisits);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load data"))
-      .finally(() => setLoading(false));
+      .catch(
+        /**
+         * Displays the operation failure in the current view.
+         * @param err - the failure reported by the preceding operation.
+         */
+        (err) => setError(err instanceof Error ? err.message : "Failed to load data"))
+      .finally(/** Clears the loading state after the request settles. */ () => setLoading(false));
   }, []);
 
   /**
@@ -34,9 +41,27 @@ export function ListPage() {
     // Reduce each person's full visits record down to just the ids of people who've
     // visited this particular state, then resolve those ids back to Person objects.
     const visitorIds = visits
-      .filter((v) => v.stateCodes.includes(stateCode))
-      .map((v) => v.personId);
-    return people.filter((p) => visitorIds.includes(p.id));
+      .filter(
+        /**
+         * Finds the visit lists that contain this state.
+         * @param v - a Person's visited-state list.
+         * @returns true when the Person visited the selected state.
+         */
+        (v) => v.stateCodes.includes(stateCode))
+      .map(
+        /**
+         * Builds the representation for each entry.
+         * @param v - the visit row being inspected.
+         * @returns the converted record or lookup entry.
+         */
+        (v) => v.personId);
+    return people.filter(
+      /**
+       * Resolves visitor IDs to the People shown in the list.
+       * @param p - a visible Person.
+       * @returns true when the Person's ID is among the visitors.
+       */
+      (p) => visitorIds.includes(p.id));
   }
 
   // Still waiting on the initial fetch.
@@ -64,7 +89,13 @@ export function ListPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
         {/* One row per US state, listing whichever people have visited it. */}
-        {US_STATES.map((state) => {
+        {US_STATES.map(
+          /**
+           * Shows a state with the People who visited it.
+           * @param state - a tracked US state.
+           * @returns the state row with its visitor avatars.
+           */
+          (state) => {
           const visitors = visitorsForState(state.code);
           return (
             <div
@@ -73,7 +104,13 @@ export function ListPage() {
             >
               <span className="font-medium text-sm">{state.name}</span>
               <div className="flex gap-1 shrink-0">
-                {visitors.map((person) => (
+                {visitors.map(
+                  /**
+                   * Identifies a visitor without taking extra room in the state row.
+                   * @param person - a Person who visited the state.
+                   * @returns the visitor's compact avatar.
+                   */
+                  (person) => (
                   <PersonAvatar key={person.id} person={person} size={24} />
                 ))}
               </div>

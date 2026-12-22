@@ -1,3 +1,4 @@
+/** Serves the built demo under its Pages base path with the static deep-link fallback. */
 // Serves the built guest demo (apps/web/dist-demo) the way GitHub Pages does, for the demo E2E
 // tests: under a base path (/FamilyPassportMap/), a folder answers with its index.html, and any
 // path with no file answers 404 with the site's 404.html, which is how a deep link reaches the
@@ -48,7 +49,13 @@ function fileFor(relative) {
 }
 
 http
-  .createServer((req, res) => {
+  .createServer(
+    /**
+     * Serves demo assets and the Pages-style fallback over local HTTP.
+     * @param req - the incoming HTTP request.
+     * @param res - the response used to send status, headers, or a body.
+     */
+    (req, res) => {
     const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
     // The base without its trailing slash ("/FamilyPassportMap") redirects to the base, like Pages.
     if (`${pathname}/` === base) {
@@ -67,6 +74,6 @@ http
     if (file) sendFile(res, 200, file);
     else sendFile(res, 404, path.join(distDir, "404.html"));
   })
-  .listen(port, () => {
+  .listen(port, /** Reports that the local listener is ready. */ () => {
     console.log(`Demo (GitHub Pages stand-in) at http://localhost:${port}${base}`);
   });

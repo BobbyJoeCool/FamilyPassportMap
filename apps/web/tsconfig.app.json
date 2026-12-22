@@ -1,3 +1,4 @@
+// Type-checks React, browser APIs, and the colocated web tests without emitting JavaScript.
 {
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",

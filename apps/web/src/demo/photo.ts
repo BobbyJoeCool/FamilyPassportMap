@@ -1,3 +1,4 @@
+/** Resizes and crops guest demo profile photos in the browser. */
 // Photo shrinking for the guest demo: what the server does with sharp, done in the browser with a
 // canvas. The demo keeps the server's rule: a 256×256 square, center-cropped, in the same format.
 
@@ -43,8 +44,19 @@ export async function shrinkPhotoInBrowser(file: Blob): Promise<Blob> {
   context.drawImage(bitmap, sx, sy, size, size, 0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
   bitmap.close();
 
-  return new Promise((resolve, reject) => {
+  return new Promise(
+    /**
+     * Captures or completes the asynchronous operation’s result.
+     * @param resolve - completes the pending promise.
+     * @param reject - rejects the pending promise with a failure.
+     */
+    (resolve, reject) => {
     // toBlob reports failure as a null blob rather than an error.
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't encode the photo"))), file.type);
+    canvas.toBlob(
+      /**
+       * Completes the photo conversion with the encoded image or a browser error.
+       * @param blob - the encoded photo, or null when encoding fails.
+       */
+      (blob) => (blob ? resolve(blob) : reject(new Error("Couldn't encode the photo"))), file.type);
   });
 }

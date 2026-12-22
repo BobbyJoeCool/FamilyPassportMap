@@ -1,8 +1,10 @@
+/** Identifies the guest demo and explains its temporary in-browser data. */
 import { REPO_URL } from "../demoMode";
 
 /**
  * The guest demo's banner, at the top of every page. It can't be dismissed: a visitor should always
  * know that nothing they do is kept.
+ * @returns the rendered component.
  */
 export function DemoBanner() {
   return (

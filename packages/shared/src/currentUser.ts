@@ -1,3 +1,4 @@
+/** Describes the signed-in User and their Primary Person for account screens. */
 // API shapes for the signed-in User (Phase 12).
 
 /** The signed-in User as the client sees them. */

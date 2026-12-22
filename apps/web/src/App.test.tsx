@@ -1,3 +1,4 @@
+/** Verifies app behavior in isolation. */
 import { describe, it, expect } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -10,7 +11,10 @@ const signedIn = {
   primaryPersonId: "p1",
 };
 
-/** Shows the router's current path, so tests can see where a redirect landed. */
+/**
+ * Shows the router's current path, so tests can see where a redirect landed.
+ * @returns the rendered component.
+ */
 function CurrentPath() {
   const location = useLocation();
   return <output data-testid="path">{location.pathname + location.search}</output>;
@@ -21,7 +25,12 @@ function CurrentPath() {
  * @param path - the expected path and query.
  */
 async function expectPath(path: string) {
-  await waitFor(() => expect(screen.getByTestId("path")).toHaveTextContent(path));
+  await waitFor(
+    /**
+     * Retries until the expected render or request is observable.
+     * @returns the output passed back to the caller.
+     */
+    () => expect(screen.getByTestId("path")).toHaveTextContent(path));
 }
 
 /**
@@ -49,52 +58,63 @@ function renderApp(url: string, me: unknown) {
   );
 }
 
+/** Groups checks for app sign-in gate. */
 describe("App sign-in gate", () => {
+  /** Verifies that the component sends a signed-out visitor to sign-in, remembering the page. */
   it("sends a signed-out visitor to sign-in, remembering the page", async () => {
     renderApp("/world/list", jsonResponse(401));
     expect(await screen.findByRole("link", { name: "Continue with Microsoft" })).toBeInTheDocument();
     await expectPath("/signin?returnTo=%2Fworld%2Flist");
   });
 
+  /** Verifies that the component shows the privacy page to a signed-out visitor. */
   it("shows the privacy page to a signed-out visitor", async () => {
     renderApp("/privacy", jsonResponse(401));
     expect(await screen.findByRole("heading", { name: "Privacy" })).toBeInTheDocument();
   });
 
+  /** Verifies that the component says the server couldn't be reached instead of pretending to be signed out. */
   it("says the server couldn't be reached instead of pretending to be signed out", async () => {
     renderApp("/us/map", jsonResponse(500));
     expect(await screen.findByText(/Couldn't reach the server/)).toBeInTheDocument();
   });
 
+  /** Verifies that the component sends a signed-in User away from /signin to the return path. */
   it("sends a signed-in User away from /signin to the return path", async () => {
     renderApp("/signin?returnTo=%2Fpeople", signedIn);
     expect(await screen.findByRole("heading", { name: "People" })).toBeInTheDocument();
     await expectPath("/people");
   });
 
+  /** Verifies that the component ignores an off-site return path after sign-in. */
   it("ignores an off-site return path after sign-in", async () => {
     renderApp("/signin?returnTo=%2F%2Fevil.example", signedIn);
     await expectPath("/us/map");
   });
 
+  /** Verifies that the component puts a User with no Primary Person on the welcome step first. */
   it("puts a User with no Primary Person on the welcome step first", async () => {
     renderApp("/world/map", { ...signedIn, primaryPersonId: null });
     expect(await screen.findByRole("heading", { name: "Welcome!" })).toBeInTheDocument();
     await expectPath("/welcome");
   });
 
+  /** Verifies that the component sends a welcomed User from /welcome to the US map. */
   it("sends a welcomed User from /welcome to the US map", async () => {
     renderApp("/welcome", signedIn);
     expect(await screen.findByRole("heading", { name: "US Map" })).toBeInTheDocument();
   });
 });
 
+/** Groups checks for app routes. */
 describe("App routes", () => {
+  /** Verifies that the component lands on the US map at /. */
   it("lands on the US map at /", async () => {
     renderApp("/", signedIn);
     await expectPath("/us/map");
   });
 
+  /** Verifies that the component has a page behind every section tab. */
   it("has a page behind every section tab", async () => {
     // Each section × tab must render its own page heading (the World pages load lazily).
     for (const [section, title] of [
@@ -109,11 +129,13 @@ describe("App routes", () => {
     }
   });
 
+  /** Verifies that the component redirects the old /map, /compare and /list paths into /us/. */
   it("redirects the old /map, /compare and /list paths into /us/", async () => {
     renderApp("/compare", signedIn);
     expect(await screen.findByRole("heading", { name: "US Compare" })).toBeInTheDocument();
   });
 
+  /** Verifies that the component keeps the current tab when switching between US and World. */
   it("keeps the current tab when switching between US and World", async () => {
     renderApp("/us/list", signedIn);
     await screen.findByRole("heading", { name: "US List" });
@@ -122,6 +144,7 @@ describe("App routes", () => {
     expect(within(nav).getByRole("link", { name: /People/ })).toHaveAttribute("href", "/people");
   });
 
+  /** Verifies that the component shows the user menu in the signed-in shell. */
   it("shows the user menu in the signed-in shell", async () => {
     renderApp("/people", signedIn);
     expect((await screen.findAllByRole("button", { name: /Alice/ })).length).toBeGreaterThan(0);

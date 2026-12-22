@@ -1,3 +1,4 @@
+/** Defines country references and lookup values used by maps and visit tracking. */
 // Canonical list of the world's countries — the single source of truth for country codes,
 // names, and continent assignments, reused by the World Map (Phase 9), World Compare, and
 // World List views (Phase 10). The US-states equivalent is usStates.ts; this file follows
@@ -247,7 +248,13 @@ export const COUNTRIES: Country[] = [
   { code: "ZW", alpha3: "ZWE", numericCode: "716", name: "Zimbabwe", continent: "Africa" },
 ];
 
-export const COUNTRY_CODES = COUNTRIES.map((c) => c.code);
+export const COUNTRY_CODES = COUNTRIES.map(
+  /**
+   * Extracts the place code for a lookup, list, or assertion.
+   * @param c - the country or recorded call currently being inspected.
+   * @returns the place code or associated lookup entry.
+   */
+  (c) => c.code);
 
 // ISO 3166-1 numeric code -> alpha-2 code. World TopoJSON datasets (e.g. world-atlas)
 // identify countries by numeric id, not alpha-2, so this bridges the two — the country-level
@@ -255,7 +262,13 @@ export const COUNTRY_CODES = COUNTRIES.map((c) => c.code);
 // separately so the two can never drift apart. A numeric id with no entry here (Kosovo,
 // Taiwan, Greenland, dependent territories) is intentionally untracked.
 export const ISO_NUMERIC_TO_ALPHA2: Record<string, string> = Object.fromEntries(
-  COUNTRIES.map((c) => [c.numericCode, c.code]),
+  COUNTRIES.map(
+    /**
+     * Extracts the place code for a lookup, list, or assertion.
+     * @param c - the country or recorded call currently being inspected.
+     * @returns the place code or associated lookup entry.
+     */
+    (c) => [c.numericCode, c.code]),
 );
 
 /**
@@ -264,5 +277,11 @@ export const ISO_NUMERIC_TO_ALPHA2: Record<string, string> = Object.fromEntries(
  * @returns that continent's countries, alphabetical by name (COUNTRIES' own ordering).
  */
 export function countriesByContinent(continent: Continent): Country[] {
-  return COUNTRIES.filter((c) => c.continent === continent);
+  return COUNTRIES.filter(
+    /**
+     * Limits the country list to the selected continent.
+     * @param c - a country from the shared catalog.
+     * @returns true when the country's continent matches the selection.
+     */
+    (c) => c.continent === continent);
 }

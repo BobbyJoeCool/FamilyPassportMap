@@ -1,3 +1,4 @@
+/** Seeds the reusable browser accounts and saves their Playwright storage states. */
 import { expect, test as setup } from "@playwright/test";
 import { AUTH_STATE, TINY_PNG, api, signInAs } from "./helpers";
 
@@ -7,6 +8,10 @@ import { AUTH_STATE, TINY_PNG, api, signInAs } from "./helpers";
 // alice: Alice (You; CA, NY, France) and Sam (CA, Japan).
 // bob:   Bob (You, with a photo).
 
+/**
+ * Seeds fixture data and signs in alice for the read-only browser tests.
+ * @param props - the supplied test fixtures (page).
+ */
 setup("seed and sign in alice", async ({ page }) => {
   await signInAs(page, "alice");
   await expect(page).toHaveURL(/\/welcome$/);
@@ -25,6 +30,10 @@ setup("seed and sign in alice", async ({ page }) => {
   await page.context().storageState({ path: AUTH_STATE.alice });
 });
 
+/**
+ * Seeds fixture data and signs in bob for the read-only browser tests.
+ * @param props - the supplied test fixtures (page).
+ */
 setup("seed and sign in bob", async ({ page }) => {
   await signInAs(page, "bob");
   await expect(page).toHaveURL(/\/welcome$/);

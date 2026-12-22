@@ -1,10 +1,13 @@
+/** Verifies sign in buttons behavior in isolation. */
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PROVIDERS } from "@familypassportmap/shared";
 import { PasskeyButton, ProviderButton } from "./SignInButtons";
 
+/** Groups checks for providerButton. */
 describe("ProviderButton", () => {
+  /** Verifies that the component is a link named only by its text, with the provider's logo hidden from screen readers. */
   it("is a link named only by its text, with the provider's logo hidden from screen readers", () => {
     // Every provider: the logo mustn't add words like "Google logo" to the link's name.
     for (const provider of PROVIDERS) {
@@ -20,9 +23,16 @@ describe("ProviderButton", () => {
     }
   });
 
+  /** Verifies that the component gives each provider its own colors. */
   it("gives each provider its own colors", () => {
     // Rendered one at a time; the class lists must all differ.
-    const classes = PROVIDERS.map((provider) => {
+    const classes = PROVIDERS.map(
+      /**
+       * Builds the representation for each entry.
+       * @param provider - the configured sign-in provider.
+       * @returns the converted record or lookup entry.
+       */
+      (provider) => {
       const { unmount } = render(
         <ProviderButton provider={provider} href="#">
           x
@@ -35,6 +45,7 @@ describe("ProviderButton", () => {
     expect(new Set(classes).size).toBe(PROVIDERS.length);
   });
 
+  /** Verifies that the component shows Google's G with a dark-mode copy. */
   it("shows Google's G with a dark-mode copy", () => {
     const { container } = render(
       <ProviderButton provider="google" href="#">
@@ -46,7 +57,9 @@ describe("ProviderButton", () => {
   });
 });
 
+/** Groups checks for passkeyButton. */
 describe("PasskeyButton", () => {
+  /** Verifies that the component is a button named by its text that runs its click handler. */
   it("is a button named by its text that runs its click handler", async () => {
     const onClick = vi.fn();
     render(<PasskeyButton onClick={onClick}>Sign in with a passkey</PasskeyButton>);
@@ -56,6 +69,7 @@ describe("PasskeyButton", () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
+  /** Verifies that the component does nothing while disabled. */
   it("does nothing while disabled", async () => {
     const onClick = vi.fn();
     render(

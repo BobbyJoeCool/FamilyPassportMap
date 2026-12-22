@@ -1,3 +1,4 @@
+/** Constructs local WebAuthn responses for registration and sign-in tests. */
 import crypto from "node:crypto";
 
 // A software passkey "device" for tests: it holds a real P-256 key pair and produces genuine WebAuthn
@@ -44,7 +45,13 @@ function cbor(value: unknown): Buffer {
   }
   // Maps, from a Map (any keys) or a plain object (text keys), each entry key then value.
   const entries = value instanceof Map ? [...value.entries()] : Object.entries(value as object);
-  return Buffer.concat([cborHeader(5, entries.length), ...entries.flatMap(([key, entry]) => [cbor(key), cbor(entry)])]);
+  return Buffer.concat([cborHeader(5, entries.length), ...entries.flatMap(
+    /**
+     * Builds the representation for each entry.
+     * @param props - the supplied inputs.
+     * @returns the converted record or lookup entry.
+     */
+    ([key, entry]) => [cbor(key), cbor(entry)])]);
 }
 
 /**
@@ -90,7 +97,10 @@ export class SoftwareAuthenticator {
     this.rpId = new URL(origin).hostname;
   }
 
-  /** The credential id as WebAuthn JSON carries it. */
+  /**
+   * The credential id as WebAuthn JSON carries it.
+   * @returns the output passed back to the caller.
+   */
   get id(): string {
     return b64url(this.credentialId);
   }

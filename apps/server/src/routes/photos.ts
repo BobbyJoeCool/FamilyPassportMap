@@ -1,3 +1,4 @@
+/** Serves stored avatars only to Users who can see the associated Person. */
 import { Router } from "express";
 import { actorOf, findViewablePersonByPhoto } from "../access.js";
 import { photoFileOnDisk, storedPhotoPath } from "../photos.js";
@@ -14,6 +15,8 @@ export const photosRouter = Router();
  * `GET /uploads/:fileName` — one profile photo. Sent with `Cache-Control: private, no-cache`:
  * shared caches never keep it, and the browser revalidates every time, so each view goes
  * through the access check again (a cheap 304 when the photo hasn't changed).
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 photosRouter.get("/:fileName", async (req, res) => {
   const { fileName } = req.params as { fileName: string };
@@ -26,7 +29,12 @@ photosRouter.get("/:fileName", async (req, res) => {
 
   // The header goes in sendFile's options so it's only set if the file is actually sent.
   const options = { cacheControl: false, headers: { "Cache-Control": "private, no-cache" } };
-  res.sendFile(photoFileOnDisk(fileName), options, (error) => {
+  res.sendFile(photoFileOnDisk(fileName), options,
+    /**
+     * Reports a missing avatar if Express has not already sent response headers.
+     * @param error - the failure reported by the preceding operation.
+     */
+    (error) => {
     // A Person points at this file but it's gone from disk: still just "not found". (If headers
     // already went out — the client hung up mid-file — there's nothing left to answer.)
     if (error && !res.headersSent) res.sendStatus(404);

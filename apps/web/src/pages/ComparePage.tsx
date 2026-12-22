@@ -1,3 +1,4 @@
+/** Compares selected People and their US visits side by side. */
 import { useEffect, useState } from "react";
 import type { Person } from "@familypassportmap/shared";
 import { listPeople } from "../api/people";
@@ -8,6 +9,7 @@ import { StateCounter } from "../components/StateCounter";
 /**
  * The Compare page: pick two or more people and see their visited-state maps rendered
  * side by side.
+ * @returns the rendered page.
  */
 export function ComparePage() {
   const [people, setPeople] = useState<Person[]>([]);
@@ -16,14 +18,19 @@ export function ComparePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useEffect(/** Synchronizes the view when its inputs change. */ () => {
     Promise.all([listPeople(), getAllVisits()])
-      .then(([loadedPeople, loadedVisits]) => {
+      .then(/** Stores the People and visit responses together for the view. @param props - the supplied inputs. */ ([loadedPeople, loadedVisits]) => {
         setPeople(loadedPeople);
         setVisits(loadedVisits);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load data"))
-      .finally(() => setLoading(false));
+      .catch(
+        /**
+         * Displays the operation failure in the current view.
+         * @param err - the failure reported by the preceding operation.
+         */
+        (err) => setError(err instanceof Error ? err.message : "Failed to load data"))
+      .finally(/** Clears the loading state after the request settles. */ () => setLoading(false));
   }, []);
 
   /**
@@ -31,7 +38,13 @@ export function ComparePage() {
    * @param id - the id of the person whose checkbox was toggled.
    */
   function togglePerson(id: string) {
-    setSelectedIds((prev) => {
+    setSelectedIds(
+      /**
+       * Toggles membership in the current comparison selection.
+       * @param prev - the current set of People selected for comparison.
+       * @returns the updated comparison selection.
+       */
+      (prev) => {
       // Copy rather than mutate the previous Set, so React sees a new reference and re-renders.
       const next = new Set(prev);
       if (next.has(id)) {
@@ -49,7 +62,13 @@ export function ComparePage() {
    * @returns their visited state codes, or an empty array if they have none on record.
    */
   function visitsForPerson(personId: string): string[] {
-    return visits.find((v) => v.personId === personId)?.stateCodes ?? [];
+    return visits.find(
+      /**
+       * Finds the rows belonging to the Person.
+       * @param v - the visit row being inspected.
+       * @returns whether this is the desired entry.
+       */
+      (v) => v.personId === personId)?.stateCodes ?? [];
   }
 
   // Still waiting on the initial fetch.
@@ -60,7 +79,13 @@ export function ComparePage() {
     return <p className="text-[var(--color-text-muted)]">No one added yet — add a person on the People page first.</p>;
   }
 
-  const selectedPeople = people.filter((p) => selectedIds.has(p.id));
+  const selectedPeople = people.filter(
+    /**
+     * Limits the state comparison to People selected by the guest or User.
+     * @param p - a visible Person.
+     * @returns true when the Person's checkbox is selected.
+     */
+    (p) => selectedIds.has(p.id));
 
   return (
     <div>
@@ -75,12 +100,18 @@ export function ComparePage() {
       <fieldset className="mb-6 p-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-card)]">
         <legend className="text-sm font-medium px-2">Select people to compare</legend>
         <div className="flex flex-wrap gap-4 mt-2">
-          {people.map((person) => (
+          {people.map(
+            /**
+             * Lets the User include or exclude a Person's US map.
+             * @param person - an available Person.
+             * @returns the checkbox with the Person's name and color.
+             */
+            (person) => (
             <label key={person.id} className="flex items-center gap-2 cursor-pointer text-sm">
               <input
                 type="checkbox"
                 checked={selectedIds.has(person.id)}
-                onChange={() => togglePerson(person.id)}
+                onChange={/** Applies the selected control value. */ () => togglePerson(person.id)}
                 className="rounded"
               />
               <span
@@ -99,7 +130,13 @@ export function ComparePage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* One map per selected person, each rendered in that person's own color. */}
-        {selectedPeople.map((person) => (
+        {selectedPeople.map(
+          /**
+           * Uses the same scale for every selected Person's state map.
+           * @param person - a Person selected for comparison.
+           * @returns the Person's heading and read-only US map.
+           */
+          (person) => (
           <div key={person.id}>
             <h2 className="text-lg font-semibold mb-2 flex items-center gap-2">
               <span

@@ -1,3 +1,4 @@
+/** Compares People’s country visits using one shared continent view. */
 import { useEffect, useState } from "react";
 import type { Person } from "@familypassportmap/shared";
 import { COUNTRIES } from "@familypassportmap/shared";
@@ -10,6 +11,7 @@ import { StateCounter } from "../components/StateCounter";
 /**
  * The World Compare page: pick two or more people and see their visited-country maps side by
  * side, all framed on the same continent (or the whole world) via one shared selector.
+ * @returns the rendered page.
  */
 export function WorldComparePage() {
   const [people, setPeople] = useState<Person[]>([]);
@@ -19,14 +21,19 @@ export function WorldComparePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useEffect(/** Synchronizes the view when its inputs change. */ () => {
     Promise.all([listPeople(), getAllCountries()])
-      .then(([loadedPeople, loadedCountries]) => {
+      .then(/** Stores the People and visit responses together for the view. @param props - the supplied inputs. */ ([loadedPeople, loadedCountries]) => {
         setPeople(loadedPeople);
         setCountries(loadedCountries);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load data"))
-      .finally(() => setLoading(false));
+      .catch(
+        /**
+         * Displays the operation failure in the current view.
+         * @param err - the failure reported by the preceding operation.
+         */
+        (err) => setError(err instanceof Error ? err.message : "Failed to load data"))
+      .finally(/** Clears the loading state after the request settles. */ () => setLoading(false));
   }, []);
 
   /**
@@ -34,7 +41,13 @@ export function WorldComparePage() {
    * @param id - the id of the person whose checkbox was toggled.
    */
   function togglePerson(id: string) {
-    setSelectedIds((prev) => {
+    setSelectedIds(
+      /**
+       * Toggles membership in the current comparison selection.
+       * @param prev - the current set of People selected for comparison.
+       * @returns the updated comparison selection.
+       */
+      (prev) => {
       // Copy rather than mutate the previous Set, so React sees a new reference and re-renders.
       const next = new Set(prev);
       if (next.has(id)) {
@@ -52,13 +65,25 @@ export function WorldComparePage() {
    * @returns their visited country codes, or an empty array if they have none on record.
    */
   function countriesForPerson(personId: string): string[] {
-    return countries.find((c) => c.personId === personId)?.countryCodes ?? [];
+    return countries.find(
+      /**
+       * Finds the rows belonging to the Person.
+       * @param c - the country or recorded call currently being inspected.
+       * @returns whether this is the desired entry.
+       */
+      (c) => c.personId === personId)?.countryCodes ?? [];
   }
 
   // Still waiting on the initial fetch.
   if (loading) return <p className="text-[var(--color-text-muted)]">Loading…</p>;
 
-  const selectedPeople = people.filter((p) => selectedIds.has(p.id));
+  const selectedPeople = people.filter(
+    /**
+     * Limits the country comparison to People with checked names.
+     * @param p - a visible Person.
+     * @returns true when the Person's ID is selected.
+     */
+    (p) => selectedIds.has(p.id));
 
   return (
     <div>
@@ -78,12 +103,18 @@ export function WorldComparePage() {
           <fieldset className="mb-6 p-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-card)]">
             <legend className="text-sm font-medium px-2">Select people to compare</legend>
             <div className="flex flex-wrap gap-4 mt-2">
-              {people.map((person) => (
+              {people.map(
+                /**
+                 * Lets the User include or exclude a Person's world map.
+                 * @param person - an available Person.
+                 * @returns the checkbox with the Person's name and color.
+                 */
+                (person) => (
                 <label key={person.id} className="flex items-center gap-2 cursor-pointer text-sm">
                   <input
                     type="checkbox"
                     checked={selectedIds.has(person.id)}
-                    onChange={() => togglePerson(person.id)}
+                    onChange={/** Applies the selected control value. */ () => togglePerson(person.id)}
                     className="rounded"
                   />
                   <span
@@ -107,7 +138,13 @@ export function WorldComparePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* One read-only map per selected person, all framed on the shared view. */}
-            {selectedPeople.map((person) => (
+            {selectedPeople.map(
+              /**
+               * Renders the shared World or continent view for each Person being compared.
+               * @param person - a Person selected for comparison.
+               * @returns the heading and read-only map for that Person.
+               */
+              (person) => (
               <div key={person.id}>
                 <h2 className="text-lg font-semibold mb-2 flex flex-wrap items-center gap-2">
                   <span

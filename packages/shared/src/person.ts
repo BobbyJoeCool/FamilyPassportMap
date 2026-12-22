@@ -1,3 +1,4 @@
+/** Defines shared Person request schemas and response types. */
 import { z } from "zod";
 
 export const hexColorSchema = z

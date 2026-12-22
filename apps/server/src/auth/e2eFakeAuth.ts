@@ -1,3 +1,4 @@
+/** Provides the local end-to-end sign-in adapter and guards its use in production. */
 import { Router } from "express";
 import { isProvider, PROVIDER_LABELS, type Provider } from "@familypassportmap/shared";
 import type { ProviderIdentity } from "./providers.js";
@@ -71,7 +72,13 @@ export async function fakeIdentityFromCode(provider: Provider, code: string): Pr
  * @returns the escaped text.
  */
 function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+  return value.replace(/[&<>"']/g,
+    /**
+     * Escapes the matched character for the local sign-in HTML.
+     * @param char - the individual character being encoded or escaped.
+     * @returns the numeric HTML character reference.
+     */
+    (char) => `&#${char.charCodeAt(0)};`);
 }
 
 /** Router for `/api/auth/e2e` — the fake sign-in page. A plain 404 unless fake sign-in is on. */
@@ -81,6 +88,9 @@ export const e2eAuthRouter = Router();
  * `GET /api/auth/e2e/authorize?provider=…&state=…` — a minimal stand-in for the provider's page: one
  * field for the user name, submitted (no JavaScript) straight to that provider's real callback as
  * `code`, with the state.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ * @param next - the middleware continuation.
  */
 e2eAuthRouter.get("/authorize", (req, res, next) => {
   // Off (always in production): behave as if the route doesn't exist.

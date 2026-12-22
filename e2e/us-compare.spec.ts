@@ -1,9 +1,14 @@
+/** Exercises US compare in the browser. */
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./helpers";
 
 // Read-only: uses alice's seeded data (Alice: CA, NY; Sam: CA).
 test.use({ storageState: AUTH_STATE.alice });
 
+/**
+ * Verifies that the app compares two People side by side.
+ * @param props - the supplied test fixtures (page).
+ */
 test("compares two People side by side", async ({ page }) => {
   await page.goto("/us/compare");
   await expect(page.getByText("Select people above to compare their maps.")).toBeVisible();
@@ -23,6 +28,10 @@ test("compares two People side by side", async ({ page }) => {
   await expect(newYork.nth(1)).toHaveCSS("fill", "rgb(229, 229, 229)");
 });
 
+/**
+ * Verifies that unchecking a Person removes their map.
+ * @param props - the supplied test fixtures (page).
+ */
 test("unchecking a Person removes their map", async ({ page }) => {
   await page.goto("/us/compare");
   await page.getByRole("checkbox", { name: "Alice" }).check();

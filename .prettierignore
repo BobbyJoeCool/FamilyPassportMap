@@ -1,3 +1,4 @@
+# Keeps formatting out of installed dependencies, generated output, and local artifacts.
 node_modules
 dist
 build

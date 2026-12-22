@@ -1,3 +1,4 @@
+/** Lists the 50 tracked US states and their USPS codes. */
 // Canonical list of the 50 US states — the single source of truth for state codes/names,
 // reused by the Map (Phase 2), Compare (Phase 3), and List (Phase 4) views.
 export interface UsState {
@@ -58,7 +59,13 @@ export const US_STATES: UsState[] = [
   { code: "WY", name: "Wyoming" },
 ];
 
-export const US_STATE_CODES = US_STATES.map((s) => s.code);
+export const US_STATE_CODES = US_STATES.map(
+  /**
+   * Extracts the place code for a lookup, list, or assertion.
+   * @param s - the state reference or code being inspected.
+   * @returns the place code or associated lookup entry.
+   */
+  (s) => s.code);
 
 // FIPS state numeric code -> USPS code. TopoJSON US-states datasets (e.g. us-atlas)
 // identify states by FIPS id, not USPS code, so this bridges the two.

@@ -1,3 +1,4 @@
+/** Exercises demo in the browser. */
 import { expect, test, type Page } from "@playwright/test";
 import { TINY_PNG } from "../helpers";
 
@@ -27,6 +28,10 @@ async function addPerson(page: Page, name: string) {
   await expect(row(page, name)).toBeVisible();
 }
 
+/**
+ * Verifies that the app opens on the US map with the sample family and the banner, without signing in.
+ * @param props - the supplied test fixtures (page).
+ */
 test("opens on the US map with the sample family and the banner, without signing in", async ({ page }) => {
   await page.goto("");
   await expect(page).toHaveURL(/\/FamilyPassportMap\/us\/map$/);
@@ -38,6 +43,10 @@ test("opens on the US map with the sample family and the banner, without signing
   await expect(page.getByText("20/50 states")).toBeVisible();
 });
 
+/**
+ * Verifies that a Person and a visit added in the demo are gone after a reload.
+ * @param props - the supplied test fixtures (page).
+ */
 test("a Person and a visit added in the demo are gone after a reload", async ({ page }) => {
   await page.goto("people");
   await addPerson(page, "Maggie");
@@ -56,6 +65,10 @@ test("a Person and a visit added in the demo are gone after a reload", async ({ 
   await expect(page.getByRole("listitem")).toHaveCount(4);
 });
 
+/**
+ * Verifies that the app stops at 10 People, like the real app, and You has no Delete.
+ * @param props - the supplied test fixtures (page).
+ */
 test("stops at 10 People, like the real app, and You has no Delete", async ({ page }) => {
   await page.goto("people");
   await expect(page.getByRole("listitem")).toHaveCount(4);
@@ -66,6 +79,10 @@ test("stops at 10 People, like the real app, and You has no Delete", async ({ pa
   await expect(row(page, "Homer").getByRole("button", { name: "Delete" })).toHaveCount(0);
 });
 
+/**
+ * Verifies that Set as me merges Homer's visits into Bart and removes Homer.
+ * @param props - the supplied test fixtures (page).
+ */
 test("Set as me merges Homer's visits into Bart and removes Homer", async ({ page }) => {
   await page.goto("people");
   await row(page, "Bart").getByRole("button", { name: "Set as me" }).click();
@@ -77,23 +94,68 @@ test("Set as me merges Homer's visits into Bart and removes Homer", async ({ pag
   await expect(row(page, "Bart")).toContainText("22/50 states");
 });
 
+/**
+ * Verifies that the app uploads a photo, shrunk to 256×256 in the browser.
+ * @param props - the supplied test fixtures (page).
+ */
 test("uploads a photo, shrunk to 256×256 in the browser", async ({ page }) => {
   await page.goto("people");
   await row(page, "Homer").getByRole("button", { name: "Edit" }).click();
   await page.locator('li input[type="file"]').setInputFiles(TINY_PNG);
   const photo = page.getByRole("img", { name: "Homer" });
   await expect(photo).toHaveAttribute("src", /^blob:/);
-  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(256);
-  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalHeight)).toBe(256);
+  await expect.poll(
+    /**
+     * Reads the eventual browser or server state for the assertion.
+     * @returns the decoded image width in pixels.
+     */
+    () => photo.evaluate(
+    /**
+     * Reads or changes the fixture inside the browser context.
+     * @param img - the rendered image element.
+     * @returns the decoded image width in pixels.
+     */
+    (img: HTMLImageElement) => img.naturalWidth)).toBe(256);
+  await expect.poll(
+    /**
+     * Reads the eventual browser or server state for the assertion.
+     * @returns the decoded image height in pixels.
+     */
+    () => photo.evaluate(
+    /**
+     * Reads or changes the fixture inside the browser context.
+     * @param img - the rendered image element.
+     * @returns the decoded image height in pixels.
+     */
+    (img: HTMLImageElement) => img.naturalHeight)).toBe(256);
 });
 
+/**
+ * Verifies that the app shows the seed avatars.
+ * @param props - the supplied test fixtures (page).
+ */
 test("shows the seed avatars", async ({ page }) => {
   await page.goto("people");
   const marge = page.getByRole("img", { name: "Marge" });
   await expect(marge).toHaveAttribute("src", /^blob:/);
-  await expect.poll(() => marge.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(
+    /**
+     * Reads the eventual browser or server state for the assertion.
+     * @returns the decoded image width in pixels.
+     */
+    () => marge.evaluate(
+    /**
+     * Reads or changes the fixture inside the browser context.
+     * @param img - the rendered image element.
+     * @returns the decoded image width in pixels.
+     */
+    (img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });
 
+/**
+ * Verifies that the account menu has only Guest and Privacy, and Privacy says nothing leaves the browser.
+ * @param props - the supplied test fixtures (page).
+ */
 test("the account menu has only Guest and Privacy, and Privacy says nothing leaves the browser", async ({ page }) => {
   await page.goto("us/map");
   await page.getByRole("button", { name: /Guest/ }).first().click();
@@ -103,8 +165,13 @@ test("the account menu has only Guest and Privacy, and Privacy says nothing leav
   await expect(page.getByText(/Nothing you type or upload leaves it/)).toBeVisible();
 });
 
+/** Groups checks for sign-in pages. */
 test.describe("sign-in pages", () => {
   for (const path of ["signin", "welcome"]) {
+    /**
+     * Exercises this case — /the selected path goes straight to the US map.
+     * @param props - the supplied test fixtures (page).
+     */
     test(`/${path} goes straight to the US map`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(/\/FamilyPassportMap\/us\/map$/);
@@ -113,6 +180,10 @@ test.describe("sign-in pages", () => {
   }
 });
 
+/**
+ * Verifies that a deep link loads the app through GitHub Pages' 404.html.
+ * @param props - the supplied test fixtures (page).
+ */
 test("a deep link loads the app through GitHub Pages' 404.html", async ({ page }) => {
   const res = await page.goto("world/compare");
   // Pages answers an unknown path with 404.html and a 404 status; the app still loads.
@@ -122,16 +193,35 @@ test("a deep link loads the app through GitHub Pages' 404.html", async ({ page }
   await expect(page.getByText("Homer").first()).toBeVisible();
 });
 
+/**
+ * Verifies that the app registers no service worker and links no manifest.
+ * @param props - the supplied test fixtures (page).
+ */
 test("registers no service worker and links no manifest", async ({ page }) => {
   await page.goto("us/map");
   await expect(page.getByText("20/50 states")).toBeVisible();
-  expect(await page.evaluate(() => navigator.serviceWorker.getRegistrations().then((list) => list.length))).toBe(0);
+  expect(await page.evaluate(
+    /**
+     * Reads or changes the fixture inside the browser context.
+     * @returns the number of registered service workers.
+     */
+    () => navigator.serviceWorker.getRegistrations().then(
+    /**
+     * Processes the successful response from the preceding operation.
+     * @param list - the collection returned by the preceding operation.
+     * @returns the processed response passed to the next operation.
+     */
+    (list) => list.length))).toBe(0);
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
 });
 
+/**
+ * Verifies that the app sends no API request over the network.
+ * @param props - the supplied test fixtures (page).
+ */
 test("sends no API request over the network", async ({ page }) => {
   const apiRequests: string[] = [];
-  page.on("request", (request) => {
+  page.on("request", /** Propagates the child process exit. @param request - the current request. */ (request) => {
     const { pathname } = new URL(request.url());
     // Anything under /api or /uploads that reaches the network means the fake API was bypassed.
     if (pathname.startsWith("/api/") || pathname.startsWith("/uploads/")) apiRequests.push(request.url());
@@ -146,9 +236,14 @@ test("sends no API request over the network", async ({ page }) => {
   expect(apiRequests).toEqual([]);
 });
 
+/** Groups checks for on a phone. */
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
 
+  /**
+   * Verifies that the app shows the banner and the bottom tabs.
+   * @param props - the supplied test fixtures (page).
+   */
   test("shows the banner and the bottom tabs", async ({ page }) => {
     await page.goto("us/map");
     await expect(page.getByRole("note", { name: "Demo notice" })).toBeVisible();

@@ -1,3 +1,4 @@
+/** Verifies delete account behavior with local fixtures. */
 import fs from "node:fs/promises";
 import path from "node:path";
 import request from "supertest";
@@ -22,6 +23,7 @@ function pngImage(): Promise<Buffer> {
 }
 
 // Alice is signed in (keeping a copy of her session cookie) and has finished the welcome step.
+/** Prepares independent fixture state before each case. */
 beforeEach(async () => {
   alice = newAgent();
   const signedIn = await completeSignIn(alice, fakeCode(identityFor("alice")));
@@ -29,17 +31,26 @@ beforeEach(async () => {
   await alice.post("/api/me/primary-person").send({ name: "Alice", colorHex: "#aa00aa" });
 });
 
+/** Groups checks for delete account. */
 describe("Delete account", () => {
+  /** Verifies that the server returns 204, clears the cookie, and the old session cookie is refused afterwards. */
   it("returns 204, clears the cookie, and the old session cookie is refused afterwards", async () => {
     const res = await alice.delete("/api/me");
     expect(res.status).toBe(204);
-    const cleared = (res.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("fpm_session="));
+    const cleared = (res.headers["set-cookie"] as unknown as string[]).find(
+      /**
+       * Finds the entries matching this condition.
+       * @param c - the country or recorded call currently being inspected.
+       * @returns whether this is the desired entry.
+       */
+      (c) => c.startsWith("fpm_session="));
     expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
 
     // A copied cookie must be refused by the server itself, not just dropped by the browser.
     expect((await request(app).get("/api/me").set("Cookie", aliceCookie)).status).toBe(401);
   });
 
+  /** Verifies that the server removes the User's People, visits, countries, sessions and photo files, and nobody else's. */
   it("removes the User's People, visits, countries, sessions and photo files, and nobody else's", async () => {
     const kid = (await alice.post("/api/people").send({ name: "Kid", colorHex: "#ff0000" })).body.id;
     await alice.put(`/api/people/${kid}/visits/CA`);
@@ -73,6 +84,7 @@ describe("Delete account", () => {
     expect((await bob.get(`/${bobPhoto}`)).status).toBe(200);
   });
 
+  /** Verifies that two simultaneous deletes never fail: each is 204, or 401 once the other has ended the session. */
   it("two simultaneous deletes never fail: each is 204, or 401 once the other has ended the session", async () => {
     const results = await Promise.all([
       request(app).delete("/api/me").set("Cookie", aliceCookie),
@@ -80,9 +92,16 @@ describe("Delete account", () => {
     ]);
     // Which one wins the race varies; neither may be a 404 or a 500.
     for (const res of results) expect([204, 401]).toContain(res.status);
-    expect(results.some((res) => res.status === 204)).toBe(true);
+    expect(results.some(
+      /**
+       * Checks whether a concurrent account deletion succeeded.
+       * @param res - the response from one deletion request.
+       * @returns true for a 204 response.
+       */
+      (res) => res.status === 204)).toBe(true);
   });
 
+  /** Verifies that signing in again with the same Microsoft account starts fresh as a new User. */
   it("signing in again with the same Microsoft account starts fresh as a new User", async () => {
     const before = (await alice.get("/api/me")).body.user.id as string;
     await alice.post("/api/people").send({ name: "Kid", colorHex: "#ff0000" });

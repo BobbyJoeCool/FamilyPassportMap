@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Deploy FamilyPassportMap to Azure App Service (Free F1 tier).
+# Takes no arguments. Builds the project, writes a temporary deployment archive, and
+# deploys it to the App Service selected by the settings below.
 #
 # Strategy: build locally, swap the root build script to a no-op so Oryx
 # only runs `npm install` (compiling native modules like better-sqlite3

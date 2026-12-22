@@ -1,3 +1,4 @@
+/** Confirms account deletion, reports failures, and returns the user to sign-in. */
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { deleteAccount } from "../api/auth";
 import { loadPage } from "../navigation";
@@ -8,6 +9,7 @@ import { loadPage } from "../navigation";
  * onto the sign-in page so nothing from this User stays in memory. Cancelling (the Cancel
  * button or Escape) changes nothing.
  * @param onClose - called when the User cancels.
+ * @returns the rendered component.
  */
 export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -15,7 +17,7 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   // Open as a true modal (focus trapped, page behind inert) as soon as it's rendered.
-  useEffect(() => {
+  useEffect(/** Opens the native modal so it can manage focus. */ () => {
     dialogRef.current?.showModal();
   }, []);
 

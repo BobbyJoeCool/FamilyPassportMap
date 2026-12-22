@@ -1,9 +1,14 @@
+/** Exercises world compare in the browser. */
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./helpers";
 
 // Read-only: uses alice's seeded data (Alice: France; Sam: Japan).
 test.use({ storageState: AUTH_STATE.alice });
 
+/**
+ * Verifies that the app compares two People's countries on one shared continent view.
+ * @param props - the supplied test fixtures (page).
+ */
 test("compares two People's countries on one shared continent view", async ({ page }) => {
   await page.goto("/world/compare");
   await expect(page.getByText("Select people above to compare their maps.")).toBeVisible();

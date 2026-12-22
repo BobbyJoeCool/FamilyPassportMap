@@ -1,3 +1,4 @@
+/** Offers provider sign-in and passkey actions and reports sign-in failures. */
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -24,6 +25,7 @@ const ERROR_MESSAGES: Record<SignInError, string> = {
  * The public sign-in page: every signed-out visit lands here. Offers whichever sign-in methods the
  * server has set up (`GET /api/auth/methods`): a button per provider, and a passkey.
  * Any of them signs in, or creates an account the first time, then returns to `returnTo`.
+ * @returns the rendered page.
  */
 export function SignInPage() {
   const [params] = useSearchParams();
@@ -31,24 +33,30 @@ export function SignInPage() {
   const error = params.get("error");
   // No error → no message. An error code we don't recognize still gets the generic message.
   const errorMessage =
-    error === null ? null : ERROR_MESSAGES[SIGN_IN_ERRORS.find((known) => known === error) ?? "failed"];
+    error === null ? null : ERROR_MESSAGES[SIGN_IN_ERRORS.find(
+      /**
+       * Finds the entries matching this condition.
+       * @param known - the supported value being checked.
+       * @returns whether this is the desired entry.
+       */
+      (known) => known === error) ?? "failed"];
 
   const [methods, setMethods] = useState<AvailableSignInMethods | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useEffect(/** Synchronizes the view when its inputs change. @returns cleanup that ignores results after this effect is superseded. */ () => {
     let cancelled = false;
     fetchAvailableSignInMethods()
-      .then((available) => {
+      .then(/** Publishes the returned sign-in method options. @param available - the sign-in methods advertised by the server. */ (available) => {
         // Ignore a response that lands after unmount (StrictMode double-mount in dev).
         if (!cancelled) setMethods(available);
       })
-      .catch(() => {
+      .catch(/** Shows that sign-in options could not be loaded. */ () => {
         if (!cancelled) setLoadError(true);
       });
-    return () => {
+    return /** Invalidates pending results when the effect is cleaned up. */ () => {
       cancelled = true;
     };
   }, []);
@@ -92,7 +100,13 @@ export function SignInPage() {
         {methods && (
           <div className="space-y-3">
             {/* One button per provider set up on the server. Plain links: the browser must leave and come back. */}
-            {methods.providers.map((provider) => (
+            {methods.providers.map(
+              /**
+               * Starts sign-in with a configured provider.
+               * @param provider - an enabled OAuth provider.
+               * @returns the sign-in link carrying the requested return path.
+               */
+              (provider) => (
               <ProviderButton key={provider} provider={provider} href={providerSignInUrl(provider, returnTo)}>
                 Continue with {PROVIDER_LABELS[provider]}
               </ProviderButton>
@@ -101,13 +115,23 @@ export function SignInPage() {
             {/* Passkeys need browser support and a secure page (https or localhost). */}
             {showPasskeys && (
               <div className="space-y-1">
-                <PasskeyButton disabled={passkeyBusy} onClick={() => handlePasskey(() => signInWithPasskey(returnTo))}>
+                <PasskeyButton disabled={passkeyBusy} onClick={/** Runs the passkey action when activated. */ () => handlePasskey(
+                  /**
+                   * Performs the selected sign-in method action through the shared error-handling flow.
+                   * @returns the passkey sign-in result and destination.
+                   */
+                  () => signInWithPasskey(returnTo))}>
                   Sign in with a passkey
                 </PasskeyButton>
                 <button
                   type="button"
                   disabled={passkeyBusy}
-                  onClick={() => handlePasskey(() => createPasskey())}
+                  onClick={/** Runs the passkey action when activated. */ () => handlePasskey(
+                    /**
+                     * Performs the selected sign-in method action through the shared error-handling flow.
+                     * @returns the account registration result and welcome destination.
+                     */
+                    () => createPasskey())}
                   className="text-sm underline text-[var(--color-text-muted)]"
                 >
                   New here? Create an account with a passkey

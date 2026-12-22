@@ -1,3 +1,4 @@
+/** Reads provider settings and validates sign-in configuration at startup. */
 import { PROVIDERS, type Provider } from "@familypassportmap/shared";
 import { isE2eFakeAuthEnabled } from "./e2eFakeAuth.js";
 
@@ -39,7 +40,13 @@ export function isProviderEnabled(provider: Provider, env: NodeJS.ProcessEnv = p
  * @returns the enabled providers.
  */
 export function enabledProviders(env: NodeJS.ProcessEnv = process.env): Provider[] {
-  return PROVIDERS.filter((provider) => isProviderEnabled(provider, env));
+  return PROVIDERS.filter(
+    /**
+     * Checks whether a provider is configured for sign-in.
+     * @param provider - a supported OAuth provider.
+     * @returns true when the provider's required settings are present.
+     */
+    (provider) => isProviderEnabled(provider, env));
 }
 
 /**

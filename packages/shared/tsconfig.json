@@ -1,3 +1,4 @@
+// Emits the shared contracts and place data consumed by the server and web app.
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {

@@ -1,20 +1,25 @@
+/** Verifies people behavior with local fixtures. */
 import { describe, it, expect, beforeEach } from "vitest";
 import { signIn, type TestAgent } from "./helpers.js";
 
 let api: TestAgent;
 
 // Every test runs as a signed-in User (the database is wiped before each test).
+/** Signs in the fixture account before each case. */
 beforeEach(async () => {
   api = await signIn("alice");
 });
 
+/** Groups checks for people CRUD. */
 describe("People CRUD", () => {
+  /** Verifies that GET /api/people returns empty array initially. */
   it("GET /api/people returns empty array initially", async () => {
     const res = await api.get("/api/people");
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);
   });
 
+  /** Verifies that POST /api/people creates a person. */
   it("POST /api/people creates a person", async () => {
     const res = await api
       .post("/api/people")
@@ -25,6 +30,7 @@ describe("People CRUD", () => {
     expect(res.body.createdAt).toBeDefined();
   });
 
+  /** Verifies that POST /api/people rejects missing name. */
   it("POST /api/people rejects missing name", async () => {
     const res = await api
       .post("/api/people")
@@ -33,6 +39,7 @@ describe("People CRUD", () => {
     expect(res.body.error).toBeDefined();
   });
 
+  /** Verifies that POST /api/people rejects invalid colorHex. */
   it("POST /api/people rejects invalid colorHex", async () => {
     const res = await api
       .post("/api/people")
@@ -41,6 +48,7 @@ describe("People CRUD", () => {
     expect(res.body.error).toBeDefined();
   });
 
+  /** Verifies that POST /api/people rejects empty name. */
   it("POST /api/people rejects empty name", async () => {
     const res = await api
       .post("/api/people")
@@ -49,6 +57,7 @@ describe("People CRUD", () => {
     expect(res.body.error).toBeDefined();
   });
 
+  /** Verifies that GET /api/people lists created people in order. */
   it("GET /api/people lists created people in order", async () => {
     await api.post("/api/people").send({ name: "Alice", colorHex: "#ff0000" });
     await api.post("/api/people").send({ name: "Bob", colorHex: "#00ff00" });
@@ -60,6 +69,7 @@ describe("People CRUD", () => {
     expect(res.body[1].name).toBe("Bob");
   });
 
+  /** Verifies that PATCH /api/people/:id updates a person. */
   it("PATCH /api/people/:id updates a person", async () => {
     const create = await api
       .post("/api/people")
@@ -73,6 +83,7 @@ describe("People CRUD", () => {
     expect(res.body.colorHex).toBe("#ff0000");
   });
 
+  /** Verifies that PATCH /api/people/:id returns 404 for unknown id. */
   it("PATCH /api/people/:id returns 404 for unknown id", async () => {
     const res = await api
       .patch("/api/people/nonexistent")
@@ -80,6 +91,7 @@ describe("People CRUD", () => {
     expect(res.status).toBe(404);
   });
 
+  /** Verifies that DELETE /api/people/:id deletes a person. */
   it("DELETE /api/people/:id deletes a person", async () => {
     const create = await api
       .post("/api/people")
@@ -92,11 +104,13 @@ describe("People CRUD", () => {
     expect(list.body).toHaveLength(0);
   });
 
+  /** Verifies that DELETE /api/people/:id returns 404 for unknown id. */
   it("DELETE /api/people/:id returns 404 for unknown id", async () => {
     const res = await api.delete("/api/people/nonexistent");
     expect(res.status).toBe(404);
   });
 
+  /** Verifies that DELETE /api/people/:id cascade-deletes visited states. */
   it("DELETE /api/people/:id cascade-deletes visited states", async () => {
     const create = await api
       .post("/api/people")

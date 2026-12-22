@@ -1,3 +1,4 @@
+/** Exposes the demo build flag and the build-time guest demo bootstrap. */
 // The guest demo's build flag, read in the few places allowed to know about it: the sign-in gate,
 // the account menu, the banner and the privacy text (docs/Phase-14-Guest-Demo.md). Pages and other
 // components never check it. The fake API itself is installed in main.tsx.

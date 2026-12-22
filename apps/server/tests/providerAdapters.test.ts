@@ -1,3 +1,4 @@
+/** Verifies provider adapters behavior with local fixtures. */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "jose";
 
@@ -7,19 +8,27 @@ import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "j
 const google = await vi.importActual<typeof import("../src/auth/google.js")>("../src/auth/google.js");
 const github = await vi.importActual<typeof import("../src/auth/github.js")>("../src/auth/github.js");
 
-/** A JSON response for the stand-in endpoints. */
+/**
+ * A JSON response for the stand-in endpoints.
+ * @param body - the request or response payload.
+ * @param status - the expected HTTP status.
+ * @returns the output passed back to the caller.
+ */
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
+/** Restores mocks and shared state after each case. */
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Groups checks for the Google adapter. */
 describe("the Google adapter", () => {
   let privateKey: CryptoKey;
   let publicJwk: JWK;
 
+  /** Prepares independent fixture state before the suite. */
   beforeAll(async () => {
     const pair = await generateKeyPair("RS256");
     privateKey = pair.privateKey;
@@ -48,7 +57,13 @@ describe("the Google adapter", () => {
    * @returns the fetch stand-in, to check what was sent.
    */
   function stubGoogle(token: string) {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(
+      /**
+       * Returns the deterministic value used by the test.
+       * @param input - the incoming value or request.
+       * @returns the configured fixture value.
+       */
+      async (input: RequestInfo | URL) => {
       const url = String(input);
       // The signing keys, then the code exchange.
       if (url.includes("/oauth2/v3/certs")) return json({ keys: [publicJwk] });
@@ -59,6 +74,7 @@ describe("the Google adapter", () => {
     return fetchMock;
   }
 
+  /** Verifies that the server builds a sign-in URL asking for openid, email and profile, with the account chooser. */
   it("builds a sign-in URL asking for openid, email and profile, with the account chooser", () => {
     const url = new URL(google.googleAuthorizationUrl("st"));
     expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
@@ -72,6 +88,7 @@ describe("the Google adapter", () => {
     });
   });
 
+  /** Verifies that the server reads the verified identity from the ID token. */
   it("reads the verified identity from the ID token", async () => {
     const fetchMock = stubGoogle(
       await idToken({ sub: "123", email: "ann@gmail.com", email_verified: true, name: "Ann", picture: "https://pic" }),
@@ -82,15 +99,23 @@ describe("the Google adapter", () => {
       name: "Ann",
       avatarUrl: "https://pic",
     });
-    const tokenCall = fetchMock.mock.calls.find(([url]) => String(url).includes("/token"))!;
+    const tokenCall = fetchMock.mock.calls.find(
+      /**
+       * Finds the entries matching this condition.
+       * @param props - the supplied inputs.
+       * @returns whether this is the desired entry.
+       */
+      ([url]) => String(url).includes("/token"))!;
     expect(Object.fromEntries(tokenCall[1]!.body as URLSearchParams)).toMatchObject({ code: "the-code", grant_type: "authorization_code" });
   });
 
+  /** Verifies that the server drops an email Google hasn't verified. */
   it("drops an email Google hasn't verified", async () => {
     stubGoogle(await idToken({ sub: "123", email: "ann@example.com", email_verified: false }));
     await expect(google.googleIdentityFromCode("c")).resolves.toMatchObject({ email: null, name: null, avatarUrl: null });
   });
 
+  /** Verifies that the server refuses a token meant for another app, or from another issuer. */
   it("refuses a token meant for another app, or from another issuer", async () => {
     stubGoogle(await idToken({ sub: "123" }, { audience: "someone-else" }));
     await expect(google.googleIdentityFromCode("c")).rejects.toThrow();
@@ -98,12 +123,19 @@ describe("the Google adapter", () => {
     await expect(google.googleIdentityFromCode("c")).rejects.toThrow();
   });
 
+  /** Verifies that the server fails when Google rejects the code. */
   it("fails when Google rejects the code", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "invalid_grant" }, 400)));
+    vi.stubGlobal("fetch", vi.fn(
+      /**
+       * Returns the deterministic value used by the test.
+       * @returns the configured fixture value.
+       */
+      async () => json({ error: "invalid_grant" }, 400)));
     await expect(google.googleIdentityFromCode("c")).rejects.toThrow("Google token exchange failed: invalid_grant");
   });
 });
 
+/** Groups checks for the GitHub adapter. */
 describe("the GitHub adapter", () => {
   /**
    * Replaces GitHub's token endpoint and API.
@@ -112,7 +144,13 @@ describe("the GitHub adapter", () => {
    * @returns the fetch stand-in.
    */
   function stubGitHub(user: unknown, emails: unknown) {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(
+      /**
+       * Returns the deterministic value used by the test.
+       * @param input - the incoming value or request.
+       * @returns the configured fixture value.
+       */
+      async (input: RequestInfo | URL) => {
       const url = String(input);
       // The code exchange, then the two API calls.
       if (url.includes("/login/oauth/access_token")) return json({ access_token: "tok", token_type: "bearer" });
@@ -124,6 +162,7 @@ describe("the GitHub adapter", () => {
     return fetchMock;
   }
 
+  /** Verifies that the server builds a sign-in URL asking for the profile and email list. */
   it("builds a sign-in URL asking for the profile and email list", () => {
     const url = new URL(github.githubAuthorizationUrl("st"));
     expect(url.origin + url.pathname).toBe("https://github.com/login/oauth/authorize");
@@ -135,6 +174,7 @@ describe("the GitHub adapter", () => {
     });
   });
 
+  /** Verifies that the server uses the numeric id, the profile name, and the verified primary email. */
   it("uses the numeric id, the profile name, and the verified primary email", async () => {
     const fetchMock = stubGitHub({ id: 42, login: "ann-dev", name: "Ann", avatar_url: "https://avatars/42" }, [
       { email: "old@example.com", primary: false, verified: true },
@@ -146,24 +186,44 @@ describe("the GitHub adapter", () => {
       name: "Ann",
       avatarUrl: "https://avatars/42",
     });
-    const apiCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/user"))!;
+    const apiCall = fetchMock.mock.calls.find(
+      /**
+       * Finds the entries matching this condition.
+       * @param props - the supplied inputs.
+       * @returns whether this is the desired entry.
+       */
+      ([url]) => String(url).endsWith("/user"))!;
     expect((apiCall[1]!.headers as Record<string, string>).Authorization).toBe("Bearer tok");
   });
 
+  /** Verifies that the server falls back to the username, and has no email when the primary one isn't verified. */
   it("falls back to the username, and has no email when the primary one isn't verified", async () => {
     stubGitHub({ id: 7, login: "ann-dev", name: null }, [{ email: "ann@example.com", primary: true, verified: false }]);
     await expect(github.githubIdentityFromCode("c")).resolves.toEqual({ subject: "7", email: null, name: "ann-dev", avatarUrl: null });
   });
 
+  /** Verifies that the server fails on GitHub's 200-with-an-error answer to a bad code. */
   it("fails on GitHub's 200-with-an-error answer to a bad code", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "bad_verification_code" })));
+    vi.stubGlobal("fetch", vi.fn(
+      /**
+       * Returns the deterministic value used by the test.
+       * @returns the configured fixture value.
+       */
+      async () => json({ error: "bad_verification_code" })));
     await expect(github.githubIdentityFromCode("c")).rejects.toThrow("GitHub token exchange failed: bad_verification_code");
   });
 
+  /** Verifies that the server fails when the API refuses the token. */
   it("fails when the API refuses the token", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => (String(input).includes("access_token") ? json({ access_token: "t" }) : json({}, 401))),
+      vi.fn(
+        /**
+         * Returns the deterministic value used by the test.
+         * @param input - the incoming value or request.
+         * @returns the configured fixture value.
+         */
+        async (input: RequestInfo | URL) => (String(input).includes("access_token") ? json({ access_token: "t" }) : json({}, 401))),
     );
     await expect(github.githubIdentityFromCode("c")).rejects.toThrow("GitHub API /user failed: 401");
   });

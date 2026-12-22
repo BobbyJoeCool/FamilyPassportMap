@@ -1,3 +1,4 @@
+/** Shares visual settings between the US and World maps. */
 // Styling shared by the US and world maps, so both draw borders the same way.
 
 /**

@@ -1,3 +1,4 @@
+/** Shows a Person’s profile photo with an initials fallback. */
 import type { Person } from "@familypassportmap/shared";
 import { photoUrl } from "../api/photos";
 
@@ -7,6 +8,7 @@ import { photoUrl } from "../api/photos";
  * Map, Compare, List).
  * @param person - the person to render.
  * @param size - the avatar's diameter in pixels (defaults to 40).
+ * @returns the rendered component.
  */
 export function PersonAvatar({ person, size = 40 }: { person: Person; size?: number }) {
   const style = { width: size, height: size, borderRadius: "50%" };
@@ -27,7 +29,13 @@ export function PersonAvatar({ person, size = 40 }: { person: Person; size?: num
     .trim()
     .split(/\s+/)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
+    .map(
+      /**
+       * Builds the representation for each entry.
+       * @param part - the current path or text segment.
+       * @returns the converted record or lookup entry.
+       */
+      (part) => part[0]?.toUpperCase())
     .join("");
 
   return (

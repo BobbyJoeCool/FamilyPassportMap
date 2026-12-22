@@ -1,3 +1,4 @@
+/** Renders branded provider links and the reusable passkey button. */
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { Provider } from "@familypassportmap/shared";
 import googleLogoDark from "../assets/sign-in/google-g-dark.png";
@@ -108,6 +109,7 @@ export function PasskeyIcon() {
  * @param props.href - the server URL that starts the round trip.
  * @param props.children - the label, e.g. "Continue with Google" or "Add Google".
  * @returns the branded link.
+ * @param props - the supplied inputs (provider, href, children).
  */
 export function ProviderButton({ provider, href, children }: { provider: Provider; href: string; children: ReactNode }) {
   const Logo = PROVIDER_LOGOS[provider];

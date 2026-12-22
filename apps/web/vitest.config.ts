@@ -1,3 +1,4 @@
+/** Runs browser component tests in jsdom with the shared test setup. */
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 

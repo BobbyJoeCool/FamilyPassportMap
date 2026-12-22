@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Starts the legacy Azure App Service deployment. Takes no arguments and reads PORT from
+# the environment. Prepares persistent storage, restores the workspace symlink, applies
+# database migrations, and replaces the shell with the Node server.
 set -e
 export NODE_ENV=production
 

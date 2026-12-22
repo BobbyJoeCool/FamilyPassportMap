@@ -1,3 +1,4 @@
+/** Adapts Microsoft, Google, and GitHub sign-in to a common provider identity. */
 import type { Provider } from "@familypassportmap/shared";
 import { githubAuthorizationUrl, githubIdentityFromCode } from "./github.js";
 import { googleAuthorizationUrl, googleIdentityFromCode } from "./google.js";
@@ -43,7 +44,17 @@ export interface ProviderAdapter {
 /** The adapter for each provider. */
 const ADAPTERS: Record<Provider, ProviderAdapter> = {
   microsoft: {
+    /**
+     * Builds the provider sign-in URL with the browser’s pending state.
+     * @param state - the browser’s pending sign-in state.
+     * @returns the provider URL used for browser navigation.
+     */
     authorizationUrl: (state) => microsoftAuthorizationUrl(state),
+    /**
+     * Exchanges the provider authorization code and returns the common account identity.
+     * @param code - the place or authorization code being processed.
+     * @returns the account identity returned by the provider.
+     */
     async identityFromCode(code) {
       const identity = await microsoftIdentityFromCode(code);
       // Microsoft's ID token carries no picture.
@@ -57,13 +68,33 @@ const ADAPTERS: Record<Provider, ProviderAdapter> = {
     },
   },
   google: {
+    /**
+     * Builds the provider sign-in URL with the browser’s pending state.
+     * @param state - the browser’s pending sign-in state.
+     * @returns the provider URL used for browser navigation.
+     */
     authorizationUrl: (state) => googleAuthorizationUrl(state),
+    /**
+     * Exchanges the provider authorization code and returns the common account identity.
+     * @param code - the place or authorization code being processed.
+     * @returns the account identity returned by the provider.
+     */
     async identityFromCode(code) {
       return { ...(await googleIdentityFromCode(code)), isPersonalMicrosoftAccount: false };
     },
   },
   github: {
+    /**
+     * Builds the provider sign-in URL with the browser’s pending state.
+     * @param state - the browser’s pending sign-in state.
+     * @returns the provider URL used for browser navigation.
+     */
     authorizationUrl: (state) => githubAuthorizationUrl(state),
+    /**
+     * Exchanges the provider authorization code and returns the common account identity.
+     * @param code - the place or authorization code being processed.
+     * @returns the account identity returned by the provider.
+     */
     async identityFromCode(code) {
       return { ...(await githubIdentityFromCode(code)), isPersonalMicrosoftAccount: false };
     },

@@ -1,3 +1,4 @@
+// Shared TypeScript defaults for Node and cross-workspace source.
 {
   "compilerOptions": {
     "target": "ES2022",

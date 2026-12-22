@@ -1,8 +1,13 @@
+/** Exercises delete account in the browser. */
 import { expect, test } from "@playwright/test";
 import { api, newUser, signInAs } from "./helpers";
 
 // Deleting an account removes everything and signs the User out.
 
+/**
+ * Verifies that Cancel keeps the account.
+ * @param props - the supplied test fixtures (page).
+ */
 test("Cancel keeps the account", async ({ page }) => {
   const { displayName } = await newUser(page, "keep");
   await page.getByRole("button", { name: new RegExp(displayName) }).click();
@@ -12,6 +17,10 @@ test("Cancel keeps the account", async ({ page }) => {
   expect((await page.request.get("/api/me")).status()).toBe(200);
 });
 
+/**
+ * Verifies that deleting the account removes its data and signs out.
+ * @param props - the supplied test fixtures (page).
+ */
 test("deleting the account removes its data and signs out", async ({ page }) => {
   const { userName, displayName } = await newUser(page, "goner");
   await api(page.request, "POST", "/api/people", { name: "Extra", colorHex: "#00aa00" });

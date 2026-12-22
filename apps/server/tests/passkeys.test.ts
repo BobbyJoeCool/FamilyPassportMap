@@ -1,3 +1,4 @@
+/** Verifies passkeys behavior with local fixtures. */
 import { describe, expect, it } from "vitest";
 import { prisma } from "../src/db.js";
 import { newAgent, signIn, type TestAgent } from "./helpers.js";
@@ -14,6 +15,7 @@ const ORIGIN = "http://localhost:5173";
  * @param device - the authenticator.
  * @param body - extra fields for verify (a name).
  * @returns the verify response.
+ * @param overrides - the fields replacing the fixture defaults.
  */
 async function register(agent: TestAgent, device: SoftwareAuthenticator, body: Record<string, unknown> = {}, overrides: { origin?: string } = {}) {
   const options = await agent.post("/api/auth/passkey/register/options");
@@ -27,6 +29,7 @@ async function register(agent: TestAgent, device: SoftwareAuthenticator, body: R
  * @param device - the authenticator.
  * @param overrides - a fixed counter, to test regressions.
  * @returns the verify response.
+ * @param returnTo - the requested route to restore after sign-in.
  */
 async function signInWithPasskey(agent: TestAgent, device: SoftwareAuthenticator, overrides: { counter?: number } = {}, returnTo?: string) {
   const options = await agent.post("/api/auth/passkey/signin/options");
@@ -34,7 +37,9 @@ async function signInWithPasskey(agent: TestAgent, device: SoftwareAuthenticator
   return agent.post("/api/auth/passkey/signin/verify").send({ response: device.getResponse(options.body, overrides), returnTo });
 }
 
+/** Groups checks for passkey options. */
 describe("Passkey options", () => {
+  /** Exercises this case — ask for a discoverable passkey on this site's domain, with no attestation. */
   it("ask for a discoverable passkey on this site's domain, with no attestation", async () => {
     const res = await newAgent().post("/api/auth/passkey/register/options");
     expect(res.body).toMatchObject({
@@ -48,7 +53,9 @@ describe("Passkey options", () => {
   });
 });
 
+/** Groups checks for signing up and in with a passkey. */
 describe("Signing up and in with a passkey", () => {
+  /** Verifies that signing up creates an account with no email or name, on the welcome step. */
   it("signing up creates an account with no email or name, on the welcome step", async () => {
     const agent = newAgent();
     const res = await register(agent, new SoftwareAuthenticator(ORIGIN));
@@ -58,6 +65,7 @@ describe("Signing up and in with a passkey", () => {
     expect(await prisma.passkey.findMany({ select: { name: true, signCount: true } })).toEqual([{ name: "Passkey", signCount: 0 }]);
   });
 
+  /** Verifies that the passkey then signs into that same account, counting up its uses. */
   it("the passkey then signs into that same account, counting up its uses", async () => {
     const device = new SoftwareAuthenticator(ORIGIN);
     const first = newAgent();
@@ -72,12 +80,14 @@ describe("Signing up and in with a passkey", () => {
     expect((await prisma.passkey.findFirstOrThrow()).signCount).toBe(1);
   });
 
+  /** Verifies that the server refuses a passkey this site never registered. */
   it("refuses a passkey this site never registered", async () => {
     const res = await signInWithPasskey(newAgent(), new SoftwareAuthenticator(ORIGIN));
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/isn't set up for this site/);
   });
 
+  /** Verifies that the server refuses a sign count that goes backwards (a sign the passkey was copied). */
   it("refuses a sign count that goes backwards (a sign the passkey was copied)", async () => {
     const device = new SoftwareAuthenticator(ORIGIN);
     await register(newAgent(), device);
@@ -88,12 +98,14 @@ describe("Signing up and in with a passkey", () => {
     expect(res.body.error).toMatch(/couldn't be checked/);
   });
 
+  /** Verifies that the server refuses an answer made for another site. */
   it("refuses an answer made for another site", async () => {
     const res = await register(newAgent(), new SoftwareAuthenticator(ORIGIN), {}, { origin: "https://evil.example" });
     expect(res.status).toBe(400);
     expect(await prisma.user.count()).toBe(0);
   });
 
+  /** Verifies that the server refuses an answer without a live challenge, and a challenge used twice. */
   it("refuses an answer without a live challenge, and a challenge used twice", async () => {
     const device = new SoftwareAuthenticator(ORIGIN);
     const agent = newAgent();
@@ -106,6 +118,7 @@ describe("Signing up and in with a passkey", () => {
     expect((await newAgent().post("/api/auth/passkey/signin/verify").send({ response: {} })).status).toBe(400);
   });
 
+  /** Verifies that the server won't use a sign-in challenge to register. */
   it("won't use a sign-in challenge to register", async () => {
     const agent = newAgent();
     const options = await agent.post("/api/auth/passkey/signin/options");
@@ -116,7 +129,9 @@ describe("Signing up and in with a passkey", () => {
   });
 });
 
+/** Groups checks for adding a passkey. */
 describe("Adding a passkey", () => {
+  /** Verifies that the server adds a named passkey to the signed-in account, which then signs into it. */
   it("adds a named passkey to the signed-in account, which then signs into it", async () => {
     const agent = await signIn("alice");
     const device = new SoftwareAuthenticator(ORIGIN);
@@ -130,6 +145,7 @@ describe("Adding a passkey", () => {
     expect(await prisma.user.count()).toBe(1);
   });
 
+  /** Verifies that the server tells the device which passkeys the account already has. */
   it("tells the device which passkeys the account already has", async () => {
     const agent = await signIn("alice");
     const device = new SoftwareAuthenticator(ORIGIN);
@@ -138,6 +154,7 @@ describe("Adding a passkey", () => {
     expect(options.body.excludeCredentials).toEqual([expect.objectContaining({ id: device.id })]);
   });
 
+  /** Verifies that the server refuses a name that's empty or over 40 characters. */
   it("refuses a name that's empty or over 40 characters", async () => {
     const agent = await signIn("alice");
     for (const name of ["   ", "x".repeat(41)]) {
@@ -148,6 +165,7 @@ describe("Adding a passkey", () => {
     expect(await prisma.passkey.count()).toBe(0);
   });
 
+  /** Verifies that an add started while signed in can't be finished after signing out. */
   it("an add started while signed in can't be finished after signing out", async () => {
     const agent = await signIn("alice");
     const options = await agent.post("/api/auth/passkey/register/options");
@@ -157,6 +175,7 @@ describe("Adding a passkey", () => {
     expect(await prisma.passkey.count()).toBe(0);
   });
 
+  /** Exercises this case — delete account removes the account's passkeys. */
   it("delete account removes the account's passkeys", async () => {
     const agent = await signIn("alice");
     await register(agent, new SoftwareAuthenticator(ORIGIN));

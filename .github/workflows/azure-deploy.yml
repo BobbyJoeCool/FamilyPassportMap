@@ -1,3 +1,4 @@
+# Builds the legacy Azure App Service archive and deploys it with GitHub OIDC credentials.
 name: Deploy to Azure
 
 on:

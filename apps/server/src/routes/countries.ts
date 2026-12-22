@@ -1,3 +1,4 @@
+/** Serves authorized country visit reads and changes for individual People and bulk views. */
 import { Router } from "express";
 import { COUNTRY_CODES } from "@familypassportmap/shared";
 import { actorOf, requireEditablePerson, requireViewablePerson, viewablePeopleWhere } from "../access.js";
@@ -14,6 +15,8 @@ export const bulkCountriesRouter = Router();
 /**
  * `GET /api/countries` — every person's visited countries in one response, used by the
  * World Compare and World List views so they don't have to make one request per person.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 bulkCountriesRouter.get("/", async (req, res) => {
   const rows = await prisma.visitedCountry.findMany({
@@ -37,7 +40,13 @@ bulkCountriesRouter.get("/", async (req, res) => {
     codes.push(row.countryCode);
   }
 
-  const result = Array.from(grouped, ([personId, countryCodes]) => ({ personId, countryCodes }));
+  const result = Array.from(grouped,
+    /**
+     * Builds the destination visit row while retaining the original visit date.
+     * @param props - the supplied inputs.
+     * @returns the mapped visit code or record.
+     */
+    ([personId, countryCodes]) => ({ personId, countryCodes }));
   res.json(result);
 });
 
@@ -46,7 +55,11 @@ bulkCountriesRouter.get("/", async (req, res) => {
 /** Router for `/api/people/:id/countries` — one person's visited countries. */
 export const countriesRouter = Router({ mergeParams: true });
 
-/** `GET /api/people/:id/countries` — list one person's visited country codes. */
+/**
+ * `GET /api/people/:id/countries` — list one person's visited country codes.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 countriesRouter.get("/", requireViewablePerson, async (req, res) => {
   const { id } = req.params as { id: string };
 
@@ -54,10 +67,20 @@ countriesRouter.get("/", requireViewablePerson, async (req, res) => {
     where: { personId: id },
     select: { countryCode: true },
   });
-  res.json(rows.map((row) => row.countryCode));
+  res.json(rows.map(
+    /**
+     * Builds the representation for each entry.
+     * @param row - the record or rendered row being processed.
+     * @returns the mapped visit code or record.
+     */
+    (row) => row.countryCode));
 });
 
-/** `PUT /api/people/:id/countries/:countryCode` — mark a country visited for a person. */
+/**
+ * `PUT /api/people/:id/countries/:countryCode` — mark a country visited for a person.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 countriesRouter.put("/:countryCode", requireEditablePerson, async (req, res) => {
   const { id, countryCode } = req.params as { id: string; countryCode: string };
   const normalized = countryCode.toUpperCase();
@@ -77,7 +100,11 @@ countriesRouter.put("/:countryCode", requireEditablePerson, async (req, res) => 
   res.status(204).end();
 });
 
-/** `DELETE /api/people/:id/countries/:countryCode` — unmark a country as visited for a person. */
+/**
+ * `DELETE /api/people/:id/countries/:countryCode` — unmark a country as visited for a person.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 countriesRouter.delete("/:countryCode", requireEditablePerson, async (req, res) => {
   const { id, countryCode } = req.params as { id: string; countryCode: string };
 

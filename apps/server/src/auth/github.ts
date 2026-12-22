@@ -1,3 +1,4 @@
+/** Exchanges GitHub authorization codes and reads the signed-in account profile. */
 import { providerConfig } from "./config.js";
 
 // The GitHub identity adapter: the ONLY code that talks to GitHub. GitHub sign-in is plain OAuth
@@ -87,7 +88,13 @@ export async function githubIdentityFromCode(code: string): Promise<GitHubIdenti
   if (typeof user.id !== "number") throw new Error("GitHub user has no id");
   const emails = await githubApi<Array<{ email: string; primary: boolean; verified: boolean }>>("/user/emails", tokens.access_token);
   // Only the primary address, and only once GitHub has verified it.
-  const primary = emails.find((entry) => entry.primary && entry.verified);
+  const primary = emails.find(
+    /**
+     * Finds the entries matching this condition.
+     * @param entry - the current collection entry.
+     * @returns whether this is the desired entry.
+     */
+    (entry) => entry.primary && entry.verified);
 
   return {
     subject: String(user.id),

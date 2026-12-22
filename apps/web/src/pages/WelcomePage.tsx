@@ -1,3 +1,4 @@
+/** Collects the name and color of a new User’s Primary Person. */
 import { useState, type ChangeEvent } from "react";
 import { DEFAULT_LANDING_PATH } from "@familypassportmap/shared";
 import { createPrimaryPerson, signOut } from "../api/auth";
@@ -13,6 +14,7 @@ type WelcomeErrors = { name?: string; color?: string; submit?: string };
  * Microsoft) and choose their color, which creates their Primary Person. Sign out is offered here
  * too, since this page shows before the app's header (and its user menu).
  * @param suggestedName - the name from their Microsoft account.
+ * @returns the rendered page.
  */
 export function WelcomePage({ suggestedName }: { suggestedName: string }) {
   const [name, setName] = useState(suggestedName);
@@ -28,7 +30,13 @@ export function WelcomePage({ suggestedName }: { suggestedName: string }) {
    */
   function handleNameChange(event: ChangeEvent<HTMLInputElement>) {
     setName(event.target.value);
-    setErrors((prev) => ({ ...prev, name: undefined }));
+    setErrors(
+      /**
+       * Clears the affected field error while retaining other validation feedback.
+       * @param prev - the current validation errors by field.
+       * @returns the remaining validation errors.
+       */
+      (prev) => ({ ...prev, name: undefined }));
   }
 
   /**
@@ -39,7 +47,13 @@ export function WelcomePage({ suggestedName }: { suggestedName: string }) {
   function handleColorChange(event: ChangeEvent<HTMLInputElement>) {
     setColor(event.target.value);
     setColorChosen(true);
-    setErrors((prev) => ({ ...prev, color: undefined }));
+    setErrors(
+      /**
+       * Clears the affected field error while retaining other validation feedback.
+       * @param prev - the current validation errors by field.
+       * @returns the remaining validation errors.
+       */
+      (prev) => ({ ...prev, color: undefined }));
   }
 
   /**

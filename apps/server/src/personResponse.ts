@@ -1,3 +1,4 @@
+/** Serializes Person records for the API and identifies the Primary Person. */
 import type { Person as PersonRow } from "@prisma/client";
 import type { Person } from "@familypassportmap/shared";
 

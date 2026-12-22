@@ -1,8 +1,13 @@
+/** Exercises privacy in the browser. */
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE, api } from "./helpers";
 
 // Private data: two signed-in Users in two separate browser contexts.
 
+/**
+ * Verifies that one User can't see another's People or photos.
+ * @param props - the supplied test fixtures (browser).
+ */
 test("one User can't see another's People or photos", async ({ browser }) => {
   const bobContext = await browser.newContext({ storageState: AUTH_STATE.bob });
   const aliceContext = await browser.newContext({ storageState: AUTH_STATE.alice });

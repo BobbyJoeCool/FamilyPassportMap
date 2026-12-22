@@ -1,3 +1,4 @@
+/** Handles provider sign-in, sign-out, and attaching an identity to the signed-in account. */
 import crypto from "node:crypto";
 import { Router, type CookieOptions } from "express";
 import {
@@ -103,6 +104,8 @@ function errorPath(intent: SignInIntent, reason: SignInError): string {
 /**
  * `GET /api/auth/methods` — which ways of signing in this server offers, so the sign-in page only
  * shows buttons that work.
+ * @param _req - the conventionally unused the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 authRouter.get("/methods", (_req, res) => {
   const body: AvailableSignInMethods = {
@@ -112,7 +115,11 @@ authRouter.get("/methods", (_req, res) => {
   res.json(body);
 });
 
-/** `POST /api/auth/signout` — end this browser's session. Safe to call when signed out. */
+/**
+ * `POST /api/auth/signout` — end this browser's session. Safe to call when signed out.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 authRouter.post("/signout", async (req, res) => {
   const token = readSessionToken(req);
   // Only a real token has a session row to delete; the cookie is cleared either way.
@@ -127,6 +134,9 @@ authRouter.post("/signout", async (req, res) => {
  * `GET /api/auth/:provider?returnTo=<path>&intent=sign-in|add` — start a provider round trip:
  * remember what it's for and where to come back to, then send the browser to the provider.
  * Adding (`intent=add`) needs a signed-in User and always comes back to the Sign-in methods page.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ * @param next - the middleware continuation.
  */
 authRouter.get("/:provider", (req, res, next) => {
   const { provider } = req.params;
@@ -161,6 +171,9 @@ authRouter.get("/:provider", (req, res, next) => {
  * `GET /api/auth/:provider/callback` — the provider sends the browser back here. Check it's the
  * round trip this browser started, get the identity, then sign in (finding or creating the User)
  * or add the method to the signed-in account.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ * @param next - the middleware continuation.
  */
 authRouter.get("/:provider/callback", async (req, res, next) => {
   const { provider } = req.params;

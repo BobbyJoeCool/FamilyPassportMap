@@ -1,3 +1,4 @@
+/** Defines the US and World map tabs and parses their navigation paths. */
 // Route helpers for the two map sections (US and World), shared by the app shell and the
 // section tab strip.
 

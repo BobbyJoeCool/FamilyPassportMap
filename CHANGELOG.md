@@ -6,6 +6,15 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Versioni
 
 ## [Unreleased]
 
+## [2.6.1] — 2026-12-21 — Code Documentation
+
+No change to what the app does.
+
+### Changed
+
+- **Every first-party module and function has a doc comment** (server, web app, shared package, tests, E2E specs and build scripts), and config, shell, HTML and CSS files have header comments, per the project's documentation standard.
+- `apps/server/prisma/migrations/README.md` explains the migration history and lock file.
+
 ## [2.6.0] — 2026-12-21 — Review Fixes
 
 Fixes from a full code review of v2.5.0.

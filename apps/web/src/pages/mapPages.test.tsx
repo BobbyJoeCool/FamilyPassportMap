@@ -1,3 +1,4 @@
+/** Verifies map pages behavior in isolation. */
 import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,7 +15,7 @@ const sam = makePerson({ id: "s", name: "Sam", colorHex: "#00aa00" });
  * @returns the element.
  */
 async function shape(selector: string): Promise<Element> {
-  return waitFor(() => {
+  return waitFor(/** Retries until the expected render or request is observable. @returns the supplied el. @throws if the test fixture or assertion fails. */ () => {
     const el = document.querySelector(selector);
     // Keep waiting until the map has drawn this shape.
     if (!el) throw new Error(`waiting for ${selector}`);
@@ -22,7 +23,9 @@ async function shape(selector: string): Promise<Element> {
   });
 }
 
+/** Groups checks for mapPage (US). */
 describe("MapPage (US)", () => {
+  /** Verifies that the page shows the first Person's visited states and count. */
   it("shows the first Person's visited states and count", async () => {
     mockFetch({ "GET /api/people": [alice, sam], "GET /api/people/a/visits": ["CA", "NY"] });
     render(<MapPage />);
@@ -30,6 +33,7 @@ describe("MapPage (US)", () => {
     expect(((await shape('[data-state-code="CA"]')) as SVGElement).style.fill).toBe("rgb(51, 102, 204)");
   });
 
+  /** Verifies that clicking a state marks it, updating the count right away. */
   it("clicking a state marks it, updating the count right away", async () => {
     const { calls } = mockFetch({
       "GET /api/people": [alice],
@@ -43,6 +47,7 @@ describe("MapPage (US)", () => {
     expect(calls.at(-1)).toMatchObject({ method: "PUT", url: "/api/people/a/visits/TX" });
   });
 
+  /** Verifies that clicking a visited state unmarks it. */
   it("clicking a visited state unmarks it", async () => {
     const { calls } = mockFetch({
       "GET /api/people": [alice],
@@ -56,6 +61,7 @@ describe("MapPage (US)", () => {
     expect(calls.at(-1)).toMatchObject({ method: "DELETE", url: "/api/people/a/visits/TX" });
   });
 
+  /** Verifies that the page rolls back and shows the error when saving fails. */
   it("rolls back and shows the error when saving fails", async () => {
     mockFetch({
       "GET /api/people": [alice],
@@ -69,6 +75,7 @@ describe("MapPage (US)", () => {
     expect(await screen.findByText("0/50 states")).toBeInTheDocument();
   });
 
+  /** Verifies that the page switches to another Person's map. */
   it("switches to another Person's map", async () => {
     mockFetch({
       "GET /api/people": [alice, sam],
@@ -81,6 +88,7 @@ describe("MapPage (US)", () => {
     expect(await screen.findByText("3/50 states")).toBeInTheDocument();
   });
 
+  /** Verifies that the page asks for a Person first when there is no one. */
   it("asks for a Person first when there is no one", async () => {
     mockFetch({ "GET /api/people": [] });
     render(<MapPage />);
@@ -88,7 +96,9 @@ describe("MapPage (US)", () => {
   });
 });
 
+/** Groups checks for worldMapPage. */
 describe("WorldMapPage", () => {
+  /** Verifies that the page starts on the view-only World overview. */
   it("starts on the view-only World overview", async () => {
     mockFetch({ "GET /api/people": [alice], "GET /api/people/a/countries": ["FR"] });
     render(<WorldMapPage />);
@@ -97,6 +107,7 @@ describe("WorldMapPage", () => {
     expect(screen.getByRole("button", { name: "World" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  /** Verifies that the page marks a country after choosing its continent. */
   it("marks a country after choosing its continent", async () => {
     const { calls } = mockFetch({
       "GET /api/people": [alice],
@@ -107,7 +118,13 @@ describe("WorldMapPage", () => {
     await screen.findByText("0/195 countries");
     // A click in the overview changes nothing.
     fireEvent.click(await shape('[data-country-code="IT"]'));
-    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    expect(calls.some(
+      /**
+       * Checks that clicking the World overview did not write a visit.
+       * @param c - a request captured by the fetch mock.
+       * @returns true for a visit-marking PUT request.
+       */
+      (c) => c.method === "PUT")).toBe(false);
 
     await userEvent.click(screen.getByRole("button", { name: "Europe" }));
     expect(screen.queryByText("Pick a continent to mark countries.")).not.toBeInTheDocument();
@@ -116,6 +133,7 @@ describe("WorldMapPage", () => {
     expect(calls.at(-1)).toMatchObject({ method: "PUT", url: "/api/people/a/countries/IT" });
   });
 
+  /** Verifies that the page rolls back and shows the error when saving fails. */
   it("rolls back and shows the error when saving fails", async () => {
     mockFetch({
       "GET /api/people": [alice],
@@ -129,6 +147,7 @@ describe("WorldMapPage", () => {
     expect(await screen.findByText("0/195 countries")).toBeInTheDocument();
   });
 
+  /** Verifies that the page asks for a Person first when there is no one. */
   it("asks for a Person first when there is no one", async () => {
     mockFetch({ "GET /api/people": [] });
     render(<WorldMapPage />);

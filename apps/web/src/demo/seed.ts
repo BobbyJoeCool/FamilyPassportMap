@@ -1,3 +1,4 @@
+/** Defines the fictional People, photos, and visits used by the guest demo. */
 // The guest demo's made-up family. Every demo visit starts from exactly this, and a reload
 // starts over from it (nothing is saved). Names only: the avatars are original "passport stamp"
 // monograms, not pictures of anyone.

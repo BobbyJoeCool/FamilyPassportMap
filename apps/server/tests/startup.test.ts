@@ -1,3 +1,4 @@
+/** Verifies startup behavior with local fixtures. */
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -6,7 +7,9 @@ import { describe, it, expect } from "vitest";
 const run = promisify(execFile);
 const serverRoot = path.resolve(import.meta.dirname, "..");
 
+/** Groups checks for server startup. */
 describe("Server startup", () => {
+  /** Verifies that the server refuses to start in production without APP_BASE_URL and a sign-in method. */
   it("refuses to start in production without APP_BASE_URL and a sign-in method", async () => {
     // Start the real entry point. The settings are set to empty strings (not deleted) so a
     // developer's local .env can't fill them in — dotenv never overrides existing variables.

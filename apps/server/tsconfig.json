@@ -1,3 +1,4 @@
+// Compiles the Express runtime from src/ to the server's dist/ directory.
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {

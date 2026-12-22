@@ -1,3 +1,4 @@
+/** Defines shared provider, passkey, and sign-in navigation contracts. */
 // Sign-in rules shared by the server (which enforces them) and the web app (which follows them).
 import { z } from "zod";
 
@@ -23,7 +24,11 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
   github: "GitHub",
 };
 
-/** Whether a value is one of the providers. */
+/**
+ * Whether a value is one of the providers.
+ * @param value - the current value.
+ * @returns whether the input is one of the supported sign-in providers.
+ */
 export function isProvider(value: unknown): value is Provider {
   return typeof value === "string" && (PROVIDERS as readonly string[]).includes(value);
 }
