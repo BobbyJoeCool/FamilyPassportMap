@@ -1,3 +1,4 @@
+/** Wraps session and sign-in methods, including the browser passkey ceremony. */
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import type {
   AvailableSignInMethods,

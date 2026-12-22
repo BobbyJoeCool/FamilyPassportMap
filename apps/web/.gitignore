@@ -1,3 +1,4 @@
+# Keeps web workspace logs, build output, and editor files local.
 # Logs
 logs
 *.log

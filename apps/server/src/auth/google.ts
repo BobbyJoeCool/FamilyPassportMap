@@ -1,3 +1,4 @@
+/** Exchanges Google authorization codes and validates the returned account identity. */
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { providerConfig } from "./config.js";
 

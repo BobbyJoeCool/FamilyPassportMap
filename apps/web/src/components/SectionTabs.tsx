@@ -1,3 +1,4 @@
+/** Links Map, Compare, and List within the current geography section. */
 import { Link, useLocation } from "react-router-dom";
 import { SECTION_TABS, type Section } from "../sections";
 
@@ -5,6 +6,7 @@ import { SECTION_TABS, type Section } from "../sections";
  * The Map / Compare / List tab strip shown under the top menu on every US and World page, so
  * both sections share one sub-navigation instead of the US pages living in the top menu.
  * @param section - which section's pages the tabs link to.
+ * @returns the rendered component.
  */
 export function SectionTabs({ section }: { section: Section }) {
   const location = useLocation();
@@ -12,7 +14,13 @@ export function SectionTabs({ section }: { section: Section }) {
   return (
     <div className="mb-4 flex gap-1 border-b border-[var(--color-border)]">
       {/* One tab per sub-page, underlined when it matches the current route. */}
-      {SECTION_TABS.map((tab) => {
+      {SECTION_TABS.map(
+        /**
+         * Builds the same tab destination within the current geographic section.
+         * @param tab - the Map, Compare, or List tab.
+         * @returns the tab link with its current-page state.
+         */
+        (tab) => {
         const to = `/${section}/${tab.path}`;
         const active = location.pathname === to;
         return (

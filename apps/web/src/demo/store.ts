@@ -1,3 +1,4 @@
+/** Holds one guest demo session’s People, visits, and photos in memory. */
 import type { DemoSeed } from "./seed";
 
 // The guest demo's in-memory data: what the real server keeps in SQLite and the uploads folder.
@@ -25,6 +26,8 @@ export interface DemoStore {
   countries: Map<string, Set<string>>;
   /** Photo file name (the part after "uploads/") → the photo's bytes. */
   photos: Map<string, Blob>;
+  /** Object URLs allocated for photos that have been displayed. */
+  photoUrls: WeakMap<Blob, string>;
   /** Counter for new ids and photo file names, so every one is unique within the store. */
   nextId: number;
 }
@@ -39,7 +42,13 @@ const SEED_START = Date.UTC(2026, 0, 1);
  * @throws if the seed doesn't have exactly one Primary Person.
  */
 export function createStore(seed: DemoSeed): DemoStore {
-  const primaries = seed.people.filter((person) => person.isPrimary);
+  const primaries = seed.people.filter(
+    /**
+     * Checks whether a seed Person represents the guest.
+     * @param person - a Person in the demo seed.
+     * @returns true when the seed marks this Person as primary.
+     */
+    (person) => person.isPrimary);
   // Every User has exactly one Primary Person; a seed without one would show the welcome step.
   if (primaries.length !== 1) {
     throw new Error(`A demo seed needs exactly one Primary Person, found ${primaries.length}`);
@@ -51,11 +60,18 @@ export function createStore(seed: DemoSeed): DemoStore {
     states: new Map(),
     countries: new Map(),
     photos: new Map(),
+    photoUrls: new WeakMap(),
     nextId: 1,
   };
 
   // Turn each seed Person into a stored Person, a minute apart so "oldest first" is stable.
-  seed.people.forEach((seedPerson, index) => {
+  seed.people.forEach(
+    /**
+     * Collects stored avatar paths for reference checks or cleanup.
+     * @param seedPerson - the fictional Person from the demo seed.
+     * @param index - the zero-based position in the collection.
+     */
+    (seedPerson, index) => {
     const id = newId(store, "person");
     let profilePicturePath: string | null = null;
     // A seed photo goes in the photo store under its own file name, like an upload would.

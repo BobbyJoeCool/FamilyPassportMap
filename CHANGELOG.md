@@ -6,6 +6,42 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Versioni
 
 ## [Unreleased]
 
+## [2.6.1] — 2026-12-21 — Code Documentation
+
+No change to what the app does.
+
+### Changed
+
+- **Every first-party module and function has a doc comment** (server, web app, shared package, tests, E2E specs and build scripts), and config, shell, HTML and CSS files have header comments, per the project's documentation standard.
+- `apps/server/prisma/migrations/README.md` explains the migration history and lock file.
+
+## [2.6.0] — 2026-12-21 — Review Fixes
+
+Fixes from a full code review of v2.5.0.
+
+### Fixed
+
+- **Maps can't save a visit to the wrong Person.** Switching People on the US or world map now waits for that Person's visits to load before any change can be made, and only one change saves at a time. A failed load shows a retry button.
+- **Deleted photos are really deleted.** Replacing or removing a profile picture, deleting a Person, claiming a Person and deleting an account now remove the old photo file. Photos left behind by earlier versions are cleaned up when the server starts, unless the database and photo folder don't match, in which case nothing is deleted and a warning is logged.
+- **Adding a Person with a photo that fails to upload** no longer looks like the whole save failed. The Person is added, and a notice gives the reason and says to retry the photo from Edit.
+- **Removing sign-in methods:** a sign-in method whose provider is turned off no longer counts as a way to sign in, so the last working method can't be removed. Such methods are marked "Unavailable for sign-in."
+- **Passkey sign-in can't be crowded out.** Pending passkey requests are capped, and the oldest is dropped to make room instead of refusing new ones.
+- **Google and GitHub profile pictures** show in the header on the live site, with the initial as a fallback if a picture fails to load. Screen readers announce the account button as "(your name) account menu."
+- **Unknown API addresses** return a JSON "not found" instead of the app's web page.
+
+### Changed
+
+- **New app icon** for the browser tab, the installed app and the iPhone home screen, with a dedicated maskable icon.
+- **Keyboard editing:** both maps have a checklist for marking places visited without a pointer.
+- **Faster first load:** the world map's outline data downloads only when a world map is opened, not with the rest of the app.
+- **Docker image** is built from an explicit list of files and carries only what the server needs to run; local databases, photos and environment files can't get into it.
+- **Node.js 24** is now the supported version (`engines` in `package.json`).
+- CI also runs the browser tests (Playwright, Chromium).
+
+### Added
+
+- `scripts/backup-voyager.sh`: backs up the Voyager database and photos together with the app briefly stopped, then restarts it. The restore steps are in `docs/Phase-13-Sign-In-Methods.md`.
+
 ## [2.5.0] — 2026-11-21 — Sign-in Methods and Move to Voyager (Phase 13)
 
 ### Added

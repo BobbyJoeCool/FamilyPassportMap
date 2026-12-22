@@ -1,3 +1,4 @@
+# Keeps machine-specific, generated, and private local files out of version control.
 # ==============================
 # macOS
 # ==============================
@@ -143,3 +144,6 @@ build/Release
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Local Codex review instructions (not committed)
+/AGENTS.md

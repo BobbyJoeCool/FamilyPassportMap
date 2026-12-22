@@ -1,4 +1,4 @@
-import fs from "node:fs/promises";
+/** People CRUD, Claim, and authorized profile photo uploads. */
 import { Router, type Request } from "express";
 import {
   createPersonSchema,
@@ -11,6 +11,7 @@ import {
   actorOf,
   countOwnedPeople,
   createOwnedPerson,
+  findEditablePerson,
   listViewablePeople,
   requireEditablePerson,
   requireOwnedPerson,
@@ -18,8 +19,8 @@ import {
 import { claimPerson, deletePersonUnlessPrimary } from "../primaryPerson.js";
 import { prisma } from "../db.js";
 import { toPersonResponse } from "../personResponse.js";
-import { shrinkPhoto, storedPhotoPath } from "../photos.js";
-import { uploadPhoto } from "../uploads.js";
+import { deletePhotoFile, deleteUnreferencedPhoto, shrinkPhoto, storedPhotoPath } from "../photos.js";
+import { receivePhoto } from "../uploads.js";
 
 /** Router for `/api/people` — CRUD for family members plus profile-photo upload. */
 export const peopleRouter = Router();
@@ -33,28 +34,50 @@ function primaryPersonIdOf(req: Request): string | null {
   return req.user?.primaryPersonId ?? null;
 }
 
-/** `GET /api/people` — list every person, oldest-added first. */
+/**
+ * `GET /api/people` — list every person, oldest-added first.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 peopleRouter.get("/", async (req, res) => {
   const people = await listViewablePeople(actorOf(req));
-  res.json(people.map((person) => toPersonResponse(person, primaryPersonIdOf(req))));
+  res.json(people.map(
+    /**
+     * Serializes this Person with the account’s Primary Person indicator.
+     * @param person - the Person being displayed or modified.
+     * @returns the converted record or lookup entry.
+     */
+    (person) => toPersonResponse(person, primaryPersonIdOf(req))));
 });
 
 /**
  * `GET /api/people/allowance` — how many People the User owns, against the per-User cap. The
  * People page uses it to disable adding at the cap; it counts OWNED People, which the list
  * above stops matching once Link lets a User see other Users' People.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 peopleRouter.get("/allowance", async (req, res) => {
   const allowance: PeopleAllowance = { owned: await countOwnedPeople(actorOf(req)), max: MAX_PEOPLE_PER_USER };
   res.json(allowance);
 });
 
-/** `POST /api/people` — create a person from a validated `{ name, colorHex }` body. */
+/**
+ * `POST /api/people` — create a person from a validated `{ name, colorHex }` body.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 peopleRouter.post("/", async (req, res) => {
   const parsed = createPersonSchema.safeParse(req.body);
   // Reject the request up front if the body fails validation (missing name, bad color, etc.).
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues.map((issue) => issue.message).join(", ") });
+    res.status(400).json({ error: parsed.error.issues.map(
+      /**
+       * Builds the representation for each entry.
+       * @param issue - the validation issue being reported.
+       * @returns the converted record or lookup entry.
+       */
+      (issue) => issue.message).join(", ") });
     return;
   }
 
@@ -67,12 +90,22 @@ peopleRouter.post("/", async (req, res) => {
   res.status(201).json(toPersonResponse(person, primaryPersonIdOf(req)));
 });
 
-/** `PATCH /api/people/:id` — partially update a person's name and/or color. */
+/**
+ * `PATCH /api/people/:id` — partially update a person's name and/or color.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 peopleRouter.patch("/:id", requireEditablePerson, async (req, res) => {
   const parsed = updatePersonSchema.safeParse(req.body);
   // Reject a body that fails validation (empty name, bad color) before touching the Person.
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues.map((issue) => issue.message).join(", ") });
+    res.status(400).json({ error: parsed.error.issues.map(
+      /**
+       * Builds the representation for each entry.
+       * @param issue - the validation issue being reported.
+       * @returns the converted record or lookup entry.
+       */
+      (issue) => issue.message).join(", ") });
     return;
   }
 
@@ -81,7 +114,11 @@ peopleRouter.patch("/:id", requireEditablePerson, async (req, res) => {
   res.json(toPersonResponse(person, primaryPersonIdOf(req)));
 });
 
-/** `DELETE /api/people/:id` — remove a person (their visited states cascade-delete with them). */
+/**
+ * `DELETE /api/people/:id` — remove a person (their visited states cascade-delete with them).
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 peopleRouter.delete("/:id", requireEditablePerson, async (req, res) => {
   const { id } = req.params as { id: string };
   const outcome = await deletePersonUnlessPrimary(actorOf(req), id);
@@ -99,51 +136,71 @@ peopleRouter.delete("/:id", requireEditablePerson, async (req, res) => {
 });
 
 /**
- * `POST /api/people/:id/photo` — upload/replace a person's profile picture.
- * `requireEditablePerson` runs BEFORE the upload is accepted, so nothing is written to disk
- * for a missing or not-editable Person. Then the `uploadPhoto` multer middleware runs manually
- * (rather than as a normal middleware argument) so multer's own errors (bad type, too large)
- * can be turned into a JSON 400 instead of Express's default error page.
+ * Stages and processes a photo after checking edit access. Swaps the path in a transaction,
+ * then removes the old file when its last reference is gone.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
-peopleRouter.post("/:id/photo", requireEditablePerson, (req, res, next) => {
-  uploadPhoto.single("photo")(req, res, async (err) => {
-    // Multer failed the upload (wrong type, too large) before a file was saved.
-    if (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : "Upload failed" });
-      return;
-    }
-    // No file field was present in the multipart body at all.
-    if (!req.file) {
-      res.status(400).json({ error: "No photo uploaded" });
-      return;
-    }
+peopleRouter.post("/:id/photo", requireEditablePerson, async (req, res) => {
+  let file: Express.Multer.File | undefined;
+  try {
+    file = await receivePhoto(req, res);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Upload failed" });
+    return;
+  }
+  if (!file) {
+    res.status(400).json({ error: "No photo uploaded" });
+    return;
+  }
 
-    try {
-      await shrinkPhoto(req.file.path);
-    } catch {
-      // The bytes claimed an image type but sharp couldn't decode them — discard the file.
-      await fs.rm(req.file.path, { force: true });
-      res.status(400).json({ error: "Photo couldn't be read as an image." });
-      return;
-    }
+  const newPath = storedPhotoPath(file.filename);
+  try {
+    await shrinkPhoto(file.path);
+  } catch {
+    await deletePhotoFile(newPath);
+    res.status(400).json({ error: "Photo couldn't be read as an image." });
+    return;
+  }
 
-    try {
-      const profilePicturePath = storedPhotoPath(req.file.filename);
-      const { id } = req.params as { id: string };
-      const person = await prisma.person.update({
-        where: { id },
-        data: { profilePicturePath },
-      });
-      res.json(toPersonResponse(person, primaryPersonIdOf(req)));
-    } catch (error) {
-      next(error);
-    }
+  const { id } = req.params as { id: string };
+  const replacement = await prisma.$transaction(
+    /**
+     * Checks or updates photo references in the same transaction as the Person or account change.
+     * @param tx - the Prisma client for the active transaction.
+     * @returns the committed record or business-rule outcome.
+     */
+    async (tx) => {
+    // Editing or deleting the Person can happen while the image is processed.
+    const previous = await findEditablePerson(actorOf(req), id, tx);
+    if (!previous) return null;
+    const person = await tx.person.update({ where: { id }, data: { profilePicturePath: newPath } });
+    return { person, oldPath: previous.profilePicturePath };
+  }).catch(
+    /**
+     * Cleans up the staged avatar before propagating the failed write.
+     * @param error - the failure reported by the preceding operation.
+     * @throws if the required operation cannot be completed.
+     */
+    async (error: unknown) => {
+    await deleteUnreferencedPhoto(newPath);
+    throw error;
   });
+
+  if (!replacement) {
+    await deletePhotoFile(newPath);
+    res.status(404).json({ error: "Person not found" });
+    return;
+  }
+  await deleteUnreferencedPhoto(replacement.oldPath);
+  res.json(toPersonResponse(replacement.person, primaryPersonIdOf(req)));
 });
 
 /**
  * `POST /api/people/:id/claim` — "Set as me": make one of your own People your Primary
  * Person, merging your old Primary Person's visits into it (see `claimPerson`).
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 peopleRouter.post("/:id/claim", requireOwnedPerson, async (req, res) => {
   const { id } = req.params as { id: string };

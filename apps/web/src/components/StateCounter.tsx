@@ -1,3 +1,4 @@
+/** Displays a Person’s visit count alongside the total supported places. */
 import { US_STATES } from "@familypassportmap/shared";
 
 /**
@@ -8,6 +9,7 @@ import { US_STATES } from "@familypassportmap/shared";
  * @param count - the number of places visited.
  * @param total - the denominator to show (defaults to all 50 US states).
  * @param label - the unit shown after the fraction (defaults to "states").
+ * @returns the rendered component.
  */
 export function StateCounter({
   count,

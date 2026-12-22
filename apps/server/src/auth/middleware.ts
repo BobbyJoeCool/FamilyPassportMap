@@ -1,3 +1,4 @@
+/** Resolves the session cookie to a User and enforces sign-in on protected routes. */
 import type { NextFunction, Request, Response } from "express";
 import type { User } from "@prisma/client";
 import { readSessionToken, resolveSession, SESSION_COOKIE, sessionCookieOptions } from "./sessions.js";

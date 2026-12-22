@@ -43,6 +43,13 @@ Login, per-User data, and (later) Link/Join between Users. Domain terms are in [
 
 Phase 13 includes the move from Azure to Voyager (its spec has the runbook), so every sign-in callback and the passkey domain are registered once, for `passport.bobbyjoecool.dev`.
 
+Maintenance releases with no phase of their own:
+
+| Version | Name | Status |
+|---|---|---|
+| v2.6.0 | Review fixes (visit saves scoped to the selected Person, photo file cleanup, passkey request limit, sign-in method safeguards, keyboard map editing, Docker image and backup script) and the new app icon | Built 2026-12-21; see `CHANGELOG.md`. |
+| v2.6.1 | Code documentation (doc comments on every first-party module and function, no behavior change) | Built 2026-12-21; see `CHANGELOG.md`. |
+
 ## Versioning convention
 
 - **Phase 0** is environment/tooling setup only — no user-facing behavior, so it doesn't get its own `0.x.0` tag.

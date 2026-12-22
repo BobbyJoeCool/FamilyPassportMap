@@ -1,3 +1,4 @@
+// Connects the browser and build-tool TypeScript projects for tsc --build.
 {
   "files": [],
   "references": [

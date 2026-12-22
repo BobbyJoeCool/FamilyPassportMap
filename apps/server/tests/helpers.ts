@@ -1,3 +1,4 @@
+/** Provides Supertest agents and fake provider identities for account and API tests. */
 import http from "node:http";
 import { afterAll } from "vitest";
 import request from "supertest";
@@ -12,6 +13,7 @@ export type TestAgent = ReturnType<typeof request.agent>;
 // under parallel test files (stale or mismatched responses). Supertest never closes a server
 // that was already listening, so this one stays up. (Keep-alive is also off; see setup.ts.)
 const server = http.createServer(app).listen(0);
+/** Clears fixture state after the suite. */
 afterAll(() => {
   server.close();
 });
@@ -56,6 +58,7 @@ export function identityFor(name: string, overrides: Partial<MicrosoftIdentity> 
  * @param code - what Microsoft hands back to the callback (see `fakeCode`).
  * @param returnTo - optional page to come back to.
  * @returns the callback's response (a redirect).
+ * @throws if the test fixture or assertion fails.
  */
 export async function completeSignIn(agent: TestAgent, code: string, returnTo?: string) {
   const start = await agent.get("/api/auth/microsoft").query(returnTo === undefined ? {} : { returnTo });
@@ -75,13 +78,20 @@ export async function completeSignIn(agent: TestAgent, code: string, returnTo?: 
  */
 export function sessionCookieFrom(res: { headers: Record<string, unknown> }): string {
   const cookies = res.headers["set-cookie"] as string[];
-  return cookies.find((cookie) => cookie.startsWith("fpm_session="))!.split(";")[0];
+  return cookies.find(
+    /**
+     * Finds the entries matching this condition.
+     * @param cookie - the test session cookie.
+     * @returns whether this is the desired entry.
+     */
+    (cookie) => cookie.startsWith("fpm_session="))!.split(";")[0];
 }
 
 /**
  * Signs a fresh agent in as the named test User.
  * @param name - a short lowercase name ("alice").
  * @returns an agent carrying that User's session cookie.
+ * @throws if the test fixture or assertion fails.
  */
 export async function signIn(name: string): Promise<TestAgent> {
   const agent = newAgent();
@@ -117,6 +127,7 @@ export function providerCode(identity: FakeProviderIdentity): string {
  * @param code - what the provider hands back (see `fakeCode` / `providerCode`).
  * @param intent - "sign-in" (default) or "add".
  * @returns the callback's response (a redirect).
+ * @throws if the test fixture or assertion fails.
  */
 export async function completeProviderRoundTrip(
   agent: TestAgent,

@@ -1,3 +1,4 @@
+# Verifies lint, the workspace build, and the unit and Chromium suites for main and PRs.
 name: CI
 
 on:
@@ -23,3 +24,16 @@ jobs:
       - run: npm run build
 
       - run: npm test
+
+      # Browser projects use Chromium for desktop, the emulated phone, and the Pages demo.
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run test:e2e -- --workers=2
+
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: test-results/
+          if-no-files-found: ignore

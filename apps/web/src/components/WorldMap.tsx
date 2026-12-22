@@ -1,3 +1,4 @@
+/** Projects world and continent maps, labels countries, and draws microstate controls. */
 import { useState } from "react";
 import { geoCentroid, geoEqualEarth, geoPath, type GeoProjection } from "d3-geo";
 import type { Feature, GeoJSON, Geometry, Polygon } from "geojson";
@@ -24,10 +25,22 @@ const MARKER_RADIUS = 5;
 const MARKER_HIT_RADIUS = 8;
 
 /** Lookup from ISO alpha-2 code to the country's display name. */
-const CODE_TO_NAME: Record<string, string> = Object.fromEntries(COUNTRIES.map((c) => [c.code, c.name]));
+const CODE_TO_NAME: Record<string, string> = Object.fromEntries(COUNTRIES.map(
+  /**
+   * Extracts the place code for a lookup, list, or assertion.
+   * @param c - the country or recorded call currently being inspected.
+   * @returns the place code or associated lookup entry.
+   */
+  (c) => [c.code, c.name]));
 
 /** Lookup from ISO alpha-2 code to the country's ISO alpha-3 code, used as its map label. */
-const CODE_TO_ALPHA3: Record<string, string> = Object.fromEntries(COUNTRIES.map((c) => [c.code, c.alpha3]));
+const CODE_TO_ALPHA3: Record<string, string> = Object.fromEntries(COUNTRIES.map(
+  /**
+   * Extracts the place code for a lookup, list, or assertion.
+   * @param c - the country or recorded call currently being inspected.
+   * @returns the place code or associated lookup entry.
+   */
+  (c) => [c.code, c.alpha3]));
 
 /** Label font size in SVG units: very small in the World overview, slightly larger when zoomed. */
 const WORLD_LABEL_SIZE = 6;
@@ -36,7 +49,13 @@ const CONTINENT_LABEL_SIZE = 9;
 const UNVISITED_LABEL_COLOR = "#374151";
 
 /** Lookup from ISO alpha-2 code to the country's continent. */
-const CODE_TO_CONTINENT: Record<string, Continent> = Object.fromEntries(COUNTRIES.map((c) => [c.code, c.continent]));
+const CODE_TO_CONTINENT: Record<string, Continent> = Object.fromEntries(COUNTRIES.map(
+  /**
+   * Extracts the place code for a lookup, list, or assertion.
+   * @param c - the country or recorded call currently being inspected.
+   * @returns the place code or associated lookup entry.
+   */
+  (c) => [c.code, c.continent]));
 
 /**
  * Capital `[lon, lat]` for every country too small to click as a polygon in its own continent's
@@ -117,6 +136,7 @@ const VIEWPORTS: Record<Continent, [number, number, number, number]> = {
  * lines of latitude and longitude.
  * @param box - the `[west, south, east, north]` bounding box.
  * @returns a MultiPoint feature along the box's edges.
+ * @param props - the supplied inputs.
  */
 function boxOutline([west, south, east, north]: [number, number, number, number]): GeoJSON {
   const steps = 16;
@@ -159,7 +179,13 @@ function buildProjection(view: WorldView): GeoProjection {
  * a stable identity — react-simple-maps recomputes every path whenever the projection changes.
  */
 const PROJECTIONS = Object.fromEntries(
-  (["World", ...Object.keys(VIEWPORTS)] as WorldView[]).map((view) => [view, buildProjection(view)]),
+  (["World", ...Object.keys(VIEWPORTS)] as WorldView[]).map(
+    /**
+     * Builds the representation for each entry.
+     * @param view - the selected map framing.
+     * @returns the converted record or lookup entry.
+     */
+    (view) => [view, buildProjection(view)]),
 ) as Record<WorldView, GeoProjection>;
 
 /** Where to draw one country's code in a given view, and at what size. */
@@ -224,7 +250,13 @@ function labelsFor(view: WorldView, geographies: Feature<Geometry>[]): CountryLa
     // Break a MultiPolygon into its individual polygons; a plain Polygon is its own only part.
     const polygons: Polygon[] =
       geometry.type === "MultiPolygon"
-        ? geometry.coordinates.map((coordinates) => ({ type: "Polygon", coordinates }))
+        ? geometry.coordinates.map(
+          /**
+           * Builds the representation for each entry.
+           * @param coordinates - the projected map coordinates.
+           * @returns the converted record or lookup entry.
+           */
+          (coordinates) => ({ type: "Polygon", coordinates }))
         : geometry.type === "Polygon"
           ? [geometry]
           : [];
@@ -256,10 +288,22 @@ function labelsFor(view: WorldView, geographies: Feature<Geometry>[]): CountryLa
 
   // Place required labels first, then the rest from the biggest country down, so a small
   // country never crowds out a big neighbor's code.
-  candidates.sort((a, b) => Number(b.required) - Number(a.required) || b.area - a.area);
+  candidates.sort(
+    /**
+     * Orders the current entries for consistent display.
+     * @param a - the first entry in the comparison.
+     * @param b - the second entry in the comparison.
+     * @returns the relative order of the two entries.
+     */
+    (a, b) => Number(b.required) - Number(a.required) || b.area - a.area);
   const labels: CountryLabel[] = [];
   // Collision boxes are padded wider than the fit estimate: bold capitals render a little wider
   // than 1.9× the font size, and codes that merely touch are still hard to read.
+  /**
+   * Estimates the space required for a world map code label at this font size.
+   * @param size - the label or image size.
+   * @returns the approximate label width in map coordinates.
+   */
   const boxWidth = (size: number) => size * 2.4;
   for (const candidate of candidates) {
     const halfWidth = boxWidth(candidate.fontSize) / 2;
@@ -268,6 +312,11 @@ function labelsFor(view: WorldView, geographies: Feature<Geometry>[]): CountryLa
     const collides =
       !candidate.required &&
       labels.some(
+        /**
+         * Checks for overlap before adding an optional label to the map.
+         * @param placed - an already accepted label and its bounds information.
+         * @returns true when the two labels' bounding boxes intersect.
+         */
         (placed) =>
           Math.abs(placed.x - candidate.x) < halfWidth + boxWidth(placed.fontSize) / 2 &&
           Math.abs(placed.y - candidate.y) < halfHeight + placed.fontSize / 2,
@@ -336,6 +385,7 @@ function contrastText(bgHex: string): string {
  * @param view - "World" for the overview, or the continent to zoom to.
  * @param onToggleCountry - called with a country's code when it's clicked; omit for a
  * read-only map.
+ * @returns the rendered component.
  */
 export function WorldMap({ visitedCountryCodes, color, view, onToggleCountry }: WorldMapProps) {
   const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
@@ -364,11 +414,23 @@ export function WorldMap({ visitedCountryCodes, color, view, onToggleCountry }: 
         className="rounded-lg bg-[var(--color-bg-card)]"
       >
         <Geographies geography={countriesTopoJson}>
-          {({ geographies }) => (
+          {
+            /**
+             * Renders the projected shapes and place labels for the current map.
+             * @param props - the supplied inputs (geographies).
+             * @returns the SVG layers for the current projection.
+             */
+            ({ geographies }) => (
             <>
             {/* Layer 1: one shape per topology geometry. Keyed by rsmKey, since some geometries
                 have no id and id "036" is shared by two of them. */}
-            {geographies.map((geo) => {
+            {geographies.map(
+              /**
+               * Looks up the ISO code before giving the geography visit styling or interactions.
+               * @param geo - the country or territory shape from the atlas.
+               * @returns the tracked country shape or an inert background shape.
+               */
+              (geo) => {
               const countryCode = geo.id ? ISO_NUMERIC_TO_ALPHA2[geo.id as string] : undefined;
 
               // Not one of the 195 tracked countries (territory, non-UN state, Antarctica, or a
@@ -397,12 +459,12 @@ export function WorldMap({ visitedCountryCodes, color, view, onToggleCountry }: 
                   key={geo.rsmKey}
                   geography={geo}
                   data-country-code={countryCode}
-                  onClick={() => {
+                  onClick={/** Toggles the selected map location when editing is enabled. */ () => {
                     // Clicks only count when zoomed into a continent with a handler attached.
                     if (interactive) onToggleCountry?.(countryCode);
                   }}
-                  onMouseEnter={() => setHoveredCountry(countryCode)}
-                  onMouseLeave={() => setHoveredCountry(null)}
+                  onMouseEnter={/** Shows the place name for this geography. */ () => setHoveredCountry(countryCode)}
+                  onMouseLeave={/** Clears the hover label for this geography. */ () => setHoveredCountry(null)}
                   style={{
                     default: base,
                     hover: { ...base, opacity: interactive ? 0.8 : 1 },
@@ -414,7 +476,13 @@ export function WorldMap({ visitedCountryCodes, color, view, onToggleCountry }: 
 
             {/* Layer 2: country codes, drawn after the shapes so they sit on top. Which
                 countries get one, and at what size, is decided per view by labelsFor. */}
-            {labelsFor(view, geographies).map((label) => {
+            {labelsFor(view, geographies).map(
+              /**
+               * Tints an in-view country label using that country's visited state.
+               * @param label - the country label with its projected position.
+               * @returns the SVG text overlay for the label.
+               */
+              (label) => {
               const visited = visitedCountryCodes.includes(label.code);
               return (
                 <text
@@ -442,8 +510,20 @@ export function WorldMap({ visitedCountryCodes, color, view, onToggleCountry }: 
             the World overview, where nothing is clickable and 29 dots would only clutter. */}
         {view !== "World" &&
           Object.entries(MICRO_STATE_MARKERS)
-            .filter(([countryCode]) => CODE_TO_CONTINENT[countryCode] === view)
-            .map(([countryCode, coordinates]) => {
+            .filter(
+              /**
+               * Limits microstate markers to the continent currently in view.
+               * @param entry - a country code and its marker coordinates.
+               * @returns true when the country is on the selected continent.
+               */
+              ([countryCode]) => CODE_TO_CONTINENT[countryCode] === view)
+            .map(
+              /**
+               * Plots the capital and any offset needed to avoid crowded markers.
+               * @param entry - a microstate's country code and capital coordinates.
+               * @returns the labeled SVG marker, or null if its location cannot be projected.
+               */
+              ([countryCode, coordinates]) => {
               const point = PROJECTIONS[view](coordinates);
               // A point the projection can't place (shouldn't happen for in-view capitals) is skipped.
               if (!point) return null;
@@ -500,12 +580,12 @@ export function WorldMap({ visitedCountryCodes, color, view, onToggleCountry }: 
                     fill="transparent"
                     data-country-code={countryCode}
                     style={{ cursor: interactive ? "pointer" : "default" }}
-                    onClick={() => {
+                    onClick={/** Toggles the selected map location when editing is enabled. */ () => {
                       // Same rule as polygons: only a continent view with a handler toggles.
                       if (interactive) onToggleCountry?.(countryCode);
                     }}
-                    onMouseEnter={() => setHoveredCountry(countryCode)}
-                    onMouseLeave={() => setHoveredCountry(null)}
+                    onMouseEnter={/** Shows the place name for this geography. */ () => setHoveredCountry(countryCode)}
+                    onMouseLeave={/** Clears the hover label for this geography. */ () => setHoveredCountry(null)}
                   />
                 </g>
               );

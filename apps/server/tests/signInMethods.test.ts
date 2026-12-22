@@ -1,3 +1,4 @@
+/** Verifies sign in methods behavior with local fixtures. */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,8 +13,15 @@ import { completeSignIn, fakeCode, identityFor, newAgent, signIn, type TestAgent
 // Google and GitHub get their own tests once built).
 
 const ENV_KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"];
-const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+const savedEnv = Object.fromEntries(ENV_KEYS.map(
+  /**
+   * Builds the representation for each entry.
+   * @param key - the property or lookup key being inspected.
+   * @returns the converted record or lookup entry.
+   */
+  (key) => [key, process.env[key]]));
 
+/** Clears fixture state after each case. */
 afterEach(() => {
   // Put back any provider setting a test changed.
   for (const [key, value] of Object.entries(savedEnv)) {
@@ -47,7 +55,9 @@ async function userIdFor(name: string): Promise<string> {
   return method.userId;
 }
 
+/** Groups checks for GET /api/auth/methods. */
 describe("GET /api/auth/methods", () => {
+  /** Verifies that the server lists only the providers that are set up. */
   it("lists only the providers that are set up", async () => {
     // Tests set every provider up (tests/setup.ts); take Google and GitHub away for this one.
     for (const key of ["GOOGLE_CLIENT_ID", "GITHUB_CLIENT_SECRET"]) delete process.env[key];
@@ -56,6 +66,7 @@ describe("GET /api/auth/methods", () => {
     expect(res.body).toEqual({ providers: ["microsoft"], passkeys: true });
   });
 
+  /** Verifies that the server adds a provider once both its id and secret are set. */
   it("adds a provider once both its id and secret are set", async () => {
     for (const key of ["GOOGLE_CLIENT_ID", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"]) delete process.env[key];
     process.env.GITHUB_CLIENT_ID = "id";
@@ -65,12 +76,15 @@ describe("GET /api/auth/methods", () => {
   });
 });
 
+/** Groups checks for provider start routes. */
 describe("Provider start routes", () => {
+  /** Exercises this case — are 404 for a provider that isn't set up. */
   it("are 404 for a provider that isn't set up", async () => {
     delete process.env.GOOGLE_CLIENT_SECRET;
     expect((await newAgent().get("/api/auth/google")).status).toBe(404);
   });
 
+  /** Verifies that the server don't handle anything that isn't a provider (it falls through like any unknown /api path). */
   it("don't handle anything that isn't a provider (it falls through like any unknown /api path)", async () => {
     // Signed out, an unknown /api path is the app-wide 401, never a redirect to a provider.
     expect((await newAgent().get("/api/auth/apple")).status).toBe(401);
@@ -78,7 +92,9 @@ describe("Provider start routes", () => {
   });
 });
 
+/** Groups checks for signing in with a provider. */
 describe("Signing in with a provider", () => {
+  /** Verifies that the server creates a User with one Microsoft sign-in method. */
   it("creates a User with one Microsoft sign-in method", async () => {
     await signIn("alice");
     const methods = await prisma.signInMethod.findMany();
@@ -89,6 +105,7 @@ describe("Signing in with a provider", () => {
     expect(user).toMatchObject({ email: "alice@example.com", displayName: "Alice", avatarUrl: null });
   });
 
+  /** Verifies that a callback for a different provider than the one started fails. */
   it("a callback for a different provider than the one started fails", async () => {
     process.env.GITHUB_CLIENT_ID = "id";
     process.env.GITHUB_CLIENT_SECRET = "secret";
@@ -100,7 +117,9 @@ describe("Signing in with a provider", () => {
   });
 });
 
+/** Groups checks for adding a sign-in method. */
 describe("Adding a sign-in method", () => {
+  /** Verifies that the server attaches a new Microsoft account to the signed-in User, who can then sign in with either. */
   it("attaches a new Microsoft account to the signed-in User, who can then sign in with either", async () => {
     const agent = await signIn("alice");
     const res = await addMicrosoftAccount(agent, "alice-work");
@@ -115,6 +134,7 @@ describe("Adding a sign-in method", () => {
     expect(await prisma.user.count()).toBe(1);
   });
 
+  /** Verifies that adding an account that's already yours changes nothing. */
   it("adding an account that's already yours changes nothing", async () => {
     const agent = await signIn("alice");
     const res = await addMicrosoftAccount(agent, "alice");
@@ -122,6 +142,7 @@ describe("Adding a sign-in method", () => {
     expect(await prisma.signInMethod.count()).toBe(1);
   });
 
+  /** Verifies that adding an account that belongs to another User is refused as taken, and nothing changes. */
   it("adding an account that belongs to another User is refused as taken, and nothing changes", async () => {
     await signIn("bob");
     const agent = await signIn("alice");
@@ -131,12 +152,14 @@ describe("Adding a sign-in method", () => {
     expect(await prisma.signInMethod.count()).toBe(2);
   });
 
+  /** Verifies that the server needs a signed-in User: signed out, the start sends you to sign in first. */
   it("needs a signed-in User: signed out, the start sends you to sign in first", async () => {
     const res = await newAgent().get("/api/auth/microsoft").query({ intent: "add" });
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe("/signin?returnTo=%2Faccount%2Fsign-in");
   });
 
+  /** Verifies that a cancelled add returns to the Sign-in methods page. */
   it("a cancelled add returns to the Sign-in methods page", async () => {
     const agent = await signIn("alice");
     await agent.get("/api/auth/microsoft").query({ intent: "add" });
@@ -145,7 +168,9 @@ describe("Adding a sign-in method", () => {
   });
 });
 
+/** Groups checks for display values. */
 describe("Display values", () => {
+  /** Verifies that a provider's details replace the stored ones and a missing name or email keeps the stored one. */
   it("a provider's details replace the stored ones; a missing name or email keeps the stored one", async () => {
     const { user } = await signInWithMethod({ kind: "google", subject: "g1", email: "a@g.com", name: "Ann", avatarUrl: "https://pic/1" });
     expect(user).toMatchObject({ email: "a@g.com", displayName: "Ann", avatarUrl: "https://pic/1" });
@@ -158,6 +183,7 @@ describe("Display values", () => {
     expect(byGoogle).toMatchObject({ created: false, user: { displayName: "Ann B", avatarUrl: null } });
   });
 
+  /** Verifies that a User with no name from a provider takes their Primary Person's name at welcome. */
   it("a User with no name from a provider takes their Primary Person's name at welcome", async () => {
     const user = await prisma.user.create({ data: { email: null, displayName: "" } });
     const agent = newAgent();
@@ -166,6 +192,7 @@ describe("Display values", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).displayName).toBe("Zed");
   });
 
+  /** Verifies that a User who has a name keeps it at welcome. */
   it("a User who has a name keeps it at welcome", async () => {
     const agent = await signIn("alice");
     await agent.post("/api/me/primary-person").send({ name: "Me", colorHex: "#123456" });
@@ -173,7 +200,9 @@ describe("Display values", () => {
   });
 });
 
+/** Groups checks for delete account. */
 describe("Delete account", () => {
+  /** Verifies that the server removes the User's sign-in methods too. */
   it("removes the User's sign-in methods too", async () => {
     const agent = await signIn("alice");
     await addMicrosoftAccount(agent, "alice-work");
@@ -182,13 +211,27 @@ describe("Delete account", () => {
   });
 });
 
+/** Groups checks for the sign-in methods migration. */
 describe("The sign-in methods migration", () => {
+  /** Verifies that the server copies an existing Microsoft User's sign-in into a SignInMethod and keeps the User. */
   it("copies an existing Microsoft User's sign-in into a SignInMethod and keeps the User", () => {
     // Apply every migration before Phase 13's to a fresh SQLite file, add a Phase 12 User, then
     // apply Phase 13's migration exactly as `prisma migrate deploy` would.
     const migrationsDir = path.resolve(import.meta.dirname, "../prisma/migrations");
-    const folders = fs.readdirSync(migrationsDir).filter((name) => /^\d+_/.test(name)).sort();
-    const target = folders.findIndex((name) => name.endsWith("_add_sign_in_methods"));
+    const folders = fs.readdirSync(migrationsDir).filter(
+      /**
+       * Excludes metadata files when locating the migration directories.
+       * @param name - an entry within the migrations folder.
+       * @returns true for names with Prisma's numeric migration prefix.
+       */
+      (name) => /^\d+_/.test(name)).sort();
+    const target = folders.findIndex(
+      /**
+       * Finds the expected method or request.
+       * @param name - the name to look up or display.
+       * @returns the matching index or −1.
+       */
+      (name) => name.endsWith("_add_sign_in_methods"));
     expect(target).toBeGreaterThan(0);
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fpm-migration-"));

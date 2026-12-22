@@ -1,3 +1,4 @@
+/** Configures static analysis for server, browser, shared, and test code. */
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";

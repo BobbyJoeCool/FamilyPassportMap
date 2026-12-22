@@ -1,3 +1,4 @@
+/** Handles provider account identities and sign-in method management. */
 import type { Response } from "express";
 import { Prisma, type User } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -60,6 +61,7 @@ function refreshedDisplay(user: Pick<User, "email" | "displayName" | "avatarUrl"
  * Refreshes the method's last use and the User's display values.
  * @param identity - who the provider says this is.
  * @returns the User, and whether they were just created.
+ * @throws if the required operation cannot be completed.
  */
 export async function signInWithMethod(identity: MethodIdentity): Promise<{ user: User; created: boolean }> {
   const where = { kind_subject: { kind: identity.kind, subject: identity.subject } };
@@ -103,6 +105,7 @@ export type AttachResult = "attached" | "alreadyYours" | "taken";
  * @param userId - the signed-in User.
  * @param identity - the method being added.
  * @returns "attached", "alreadyYours" (nothing changes), or "taken" (nothing changes).
+ * @throws if the required operation cannot be completed.
  */
 export async function attachMethod(userId: string, identity: MethodIdentity): Promise<AttachResult> {
   const where = { kind_subject: { kind: identity.kind, subject: identity.subject } };

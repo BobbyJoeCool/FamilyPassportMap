@@ -49,10 +49,10 @@ FamilyPassportMap is a personal, family-friendly web app for tracking which plac
 
 1. Sign in with Microsoft, then pick your name and color on the welcome step.
 2. On **People**, add the other People you want to track, each with a name, a color, and (optionally) a profile picture.
-3. Open **US** from the top menu, pick a person on the **Map** tab, and click states to mark them visited — the state fills in with that person's color.
+3. Open **US**, pick a Person on the **Map** tab, and click a state or use **Edit state visits** to mark it. The state fills in with that Person's color.
 4. Switch to the **Compare** tab to see two or more people's maps side by side.
 5. Switch to the **List** tab to see every state at a glance, with icons showing who's visited each one.
-6. Open **World** to do the same for countries, using the same Map / Compare / List tabs: pick a continent, then click countries to mark them. Switching between US and World keeps you on the same tab.
+6. Open **World**, pick a continent on the **Map** tab, and click a country or use **Edit country visits** to mark it. Switching between US and World keeps the same tab open.
 
 ## Tech stack
 
@@ -64,13 +64,19 @@ FamilyPassportMap is a personal, family-friendly web app for tracking which plac
 
 ## Project structure & docs
 
+Local development uses Node.js 24, the same major version as CI and Docker. Run `npm ci` and `npm run build` before running `npm test`. For browser tests, run `npx playwright install chromium` and `npm run test:e2e`. CI runs both suites on pushes to `main` and pull requests.
+
 - [`PHASES.md`](PHASES.md) — the phased build plan from initial setup through v1.0.0 (US states), v2.0.0 (countries/world map) and v2.3.0 (login and accounts), with version numbers per phase
 - [`CONTEXT.md`](CONTEXT.md) and [`docs/adr/`](docs/adr/) — the domain glossary (User, Person, Owner, Primary Person…) and the architecture decisions behind them
 - [`docs/`](docs/) — one self-contained design spec per phase
+- [SQLite migration history](apps/server/prisma/migrations/README.md) describes each checked-in migration and preserves its recorded checksum.
+- [Voyager backup and restore](docs/Phase-13-Sign-In-Methods.md#step-9-back-up-the-data-folder) covers snapshots of SQLite and photos.
 - [`CHANGELOG.md`](CHANGELOG.md) — what shipped in each version
 - [`e2e/`](e2e/) — Playwright end-to-end tests, one spec per user flow, with a fake sign-in so they never reach Microsoft (plan: [`docs/test-plan.md`](docs/test-plan.md))
 - `.claude/CLAUDE.md` — local, gitignored working instructions for Claude Code when developing this repo
 - `DevNotes/` — local, gitignored working notes and logs (not part of the shipped app)
+
+The root `package.json` defines workspace commands and the Node version. Each workspace manifest declares its dependencies and commands, and `package-lock.json` records the resolved versions. `.prettierrc.json` holds formatter settings, and `.claude/launch.json` defines the local editor launch profiles. These files use strict JSON.
 
 ## Roadmap
 

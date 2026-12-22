@@ -34,6 +34,7 @@ Make the app genuinely comfortable to use on phone, tablet, and desktop screens,
 - Configure a web app manifest: app name ("FamilyPassportMap"), icons at the required sizes, theme color, `display: standalone`.
 - Configure a service worker for basic offline-shell caching (caches the built app shell/static assets so the app opens even with a flaky connection). This does **not** need to support fully offline API reads/writes — that's out of scope for v1.
 - Generate/provide app icons at the sizes the manifest needs.
+- The production service worker precaches the shell. It fetches the separately bundled world topology when a World map first needs it and caches the versioned asset at that point. Visit data and private photos continue to come from the server.
 
 ## Out of scope for this phase
 

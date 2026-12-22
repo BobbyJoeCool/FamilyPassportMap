@@ -1,3 +1,4 @@
+/** Creates, refreshes, and revokes the sessions tied to browser cookies. */
 import crypto from "node:crypto";
 import type { CookieOptions, Request } from "express";
 import type { User } from "@prisma/client";

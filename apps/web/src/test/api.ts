@@ -1,3 +1,4 @@
+/** Creates API response fixtures, a mock request recorder, and test Person records. */
 import { vi } from "vitest";
 import type { Person } from "@familypassportmap/shared";
 
@@ -33,7 +34,14 @@ export function jsonResponse(status: number, body?: unknown): Response {
  */
 export function mockFetch(routes: Record<string, RouteAnswer>) {
   const calls: FetchCall[] = [];
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+  const fetchMock = vi.fn(
+    /**
+     * Returns the deterministic value used by the test.
+     * @param input - the incoming value or request.
+     * @param init - the optional fetch request settings.
+     * @returns the configured fixture value.
+     */
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.pathname + input.search : input.url;
     const method = (init.method ?? "GET").toUpperCase();
     let body: unknown = init.body;

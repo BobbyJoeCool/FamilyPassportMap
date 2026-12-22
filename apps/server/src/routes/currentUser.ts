@@ -1,3 +1,4 @@
+/** Handles current User, welcome, and account deletion requests. */
 import { Router } from "express";
 import { createPersonSchema, type CurrentUserResponse } from "@familypassportmap/shared";
 import { actorOf } from "../access.js";
@@ -10,7 +11,11 @@ import { prisma } from "../db.js";
 /** Router for `/api/me` — the signed-in User. Mounted behind `requireUser`. */
 export const currentUserRouter = Router();
 
-/** `GET /api/me` — who is signed in, and their Primary Person (null until welcome is done). */
+/**
+ * `GET /api/me` — who is signed in, and their Primary Person (null until welcome is done).
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
+ */
 currentUserRouter.get("/", (req, res) => {
   const user = req.user!;
   const response: CurrentUserResponse = {
@@ -23,12 +28,20 @@ currentUserRouter.get("/", (req, res) => {
 /**
  * `POST /api/me/primary-person` — the welcome step: create the Person who is this User, from a
  * validated `{ name, colorHex }` (same rules as any Person). Not limited by the People cap.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 currentUserRouter.post("/primary-person", async (req, res) => {
   const parsed = createPersonSchema.safeParse(req.body);
   // Reject a body that fails validation (missing name, bad color) up front.
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues.map((issue) => issue.message).join(", ") });
+    res.status(400).json({ error: parsed.error.issues.map(
+      /**
+       * Builds the representation for each entry.
+       * @param issue - the validation issue being reported.
+       * @returns the converted record or lookup entry.
+       */
+      (issue) => issue.message).join(", ") });
     return;
   }
 
@@ -46,6 +59,8 @@ currentUserRouter.post("/primary-person", async (req, res) => {
 /**
  * `DELETE /api/me` — permanently delete the signed-in User's account and everything they own
  * (see `deleteAccount`). Every session goes with it, so the cookie is cleared too.
+ * @param req - the incoming HTTP request.
+ * @param res - the response used to send status, headers, or a body.
  */
 currentUserRouter.delete("/", async (req, res) => {
   await deleteAccount(actorOf(req));

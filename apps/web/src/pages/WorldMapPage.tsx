@@ -1,84 +1,64 @@
+/** World travel map with per-Person editing by continent. */
 import { useEffect, useState } from "react";
 import type { Person } from "@familypassportmap/shared";
-import { COUNTRIES } from "@familypassportmap/shared";
+import { COUNTRIES, countriesByContinent } from "@familypassportmap/shared";
 import { listPeople } from "../api/people";
 import { getVisitedCountries, markCountryVisited, unmarkCountryVisited } from "../api/countries";
 import { WorldMap, type WorldView } from "../components/WorldMap";
 import { ContinentSelector } from "../components/ContinentSelector";
 import { StateCounter } from "../components/StateCounter";
+import { VisitChecklist } from "../components/VisitChecklist";
+import { useVisitEditor } from "./useVisitEditor";
 
 /**
  * The World Map page: pick a person and a continent, then click countries on the zoomed map
  * to mark or unmark them as visited. The World overview is view-only.
+ * @returns the rendered page.
  */
 export function WorldMapPage() {
   const [people, setPeople] = useState<Person[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [visitedCountryCodes, setVisitedCountryCodes] = useState<string[]>([]);
   const [view, setView] = useState<WorldView>("World");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const visits = useVisitEditor(selectedId, getVisitedCountries, markCountryVisited, unmarkCountryVisited);
 
-  useEffect(() => {
+  useEffect(/** Synchronizes the view when its inputs change. */ () => {
     listPeople()
-      .then((loaded) => {
+      .then(/** Loads the People dropdown and selects the first Person. @param loaded - the data returned by the request. */ (loaded) => {
         setPeople(loaded);
         setSelectedId(loaded[0]?.id ?? null);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load people"))
-      .finally(() => setLoading(false));
+      .catch(
+        /**
+         * Displays the operation failure in the current view.
+         * @param err - the failure reported by the preceding operation.
+         */
+        (err) => setError(err instanceof Error ? err.message : "Failed to load people"))
+      .finally(/** Clears the loading state after the request settles. */ () => setLoading(false));
   }, []);
 
-  useEffect(() => {
-    // No one selected yet (e.g. still loading, or no people exist) — nothing to fetch.
-    if (!selectedId) return;
-    getVisitedCountries(selectedId)
-      .then(setVisitedCountryCodes)
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load visited countries"));
-  }, [selectedId]);
-
-  const selectedPerson = people.find((p) => p.id === selectedId) ?? null;
-
-  /**
-   * Toggles a country's visited status for the currently selected person, updating the UI
-   * immediately and rolling back if the server request fails.
-   * @param countryCode - the ISO alpha-2 code of the clicked country.
-   */
-  async function handleToggleCountry(countryCode: string) {
-    if (!selectedId) return;
-    setError(null);
-    const wasVisited = visitedCountryCodes.includes(countryCode);
-
-    // Optimistic update: flip the country locally right away, before the request resolves.
-    setVisitedCountryCodes((prev) =>
-      wasVisited ? prev.filter((code) => code !== countryCode) : [...prev, countryCode],
-    );
-
-    try {
-      if (wasVisited) {
-        await unmarkCountryVisited(selectedId, countryCode);
-      } else {
-        await markCountryVisited(selectedId, countryCode);
-      }
-    } catch (err) {
-      // The optimistic update was wrong — surface the error and re-fetch the true list.
-      setError(err instanceof Error ? err.message : "Failed to update visited country");
-      getVisitedCountries(selectedId).then(setVisitedCountryCodes).catch(() => {});
-    }
-  }
+  const selectedPerson = people.find(
+    /**
+     * Finds the current Person selection.
+     * @param person - the Person being displayed or modified.
+     * @returns whether this is the desired entry.
+     */
+    (person) => person.id === selectedId) ?? null;
 
   // Still waiting on the initial people fetch.
   if (loading) {
     return <p className="text-[var(--color-text-muted)]">Loading…</p>;
   }
+  if (error) return <p role="alert">{error}</p>;
 
   return (
     <div>
       <h1 className="text-2xl md:text-3xl font-bold mb-4">World Map</h1>
 
-      {error && (
-        <div className="mb-4 px-4 py-3 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-sm">
-          {error}
+      {visits.writeError && (
+        <div role="alert" className="mb-4 px-4 py-3 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-sm">
+          {visits.writeError}
         </div>
       )}
 
@@ -92,17 +72,24 @@ export function WorldMapPage() {
               Person
               <select
                 value={selectedId ?? ""}
-                onChange={(e) => setSelectedId(e.target.value)}
+                disabled={visits.busy}
+                onChange={/** Changes the Person selected in the dropdown. @param e - the current event. */ (e) => setSelectedId(e.target.value)}
                 className="ml-2 px-3 py-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text)] text-base"
               >
-                {people.map((person) => (
+                {people.map(
+                  /**
+                   * Adds a Person to the world map's Person picker.
+                   * @param person - a Person whose country visits can be shown.
+                   * @returns the option keyed and selected by Person ID.
+                   */
+                  (person) => (
                   <option key={person.id} value={person.id}>
                     {person.name}
                   </option>
                 ))}
               </select>
             </label>
-            <StateCounter count={visitedCountryCodes.length} total={COUNTRIES.length} label="countries" />
+            {visits.codes && <StateCounter count={visits.codes.length} total={COUNTRIES.length} label="countries" />}
           </div>
 
           <div className="mb-4">
@@ -113,14 +100,24 @@ export function WorldMapPage() {
             )}
           </div>
 
-          {selectedPerson && (
+          {visits.readError && (
+            <p role="alert">
+              {visits.readError}{" "}
+              <button type="button" className="underline" onClick={visits.reload}>Retry loading visits</button>
+            </p>
+          )}
+          {selectedPerson && visits.codes === null && !visits.readError && <p role="status">Loading visits…</p>}
+          {selectedPerson && visits.codes && (
             <div className="w-full max-w-4xl mx-auto">
               <WorldMap
-                visitedCountryCodes={visitedCountryCodes}
+                visitedCountryCodes={visits.codes}
                 color={selectedPerson.colorHex}
                 view={view}
-                onToggleCountry={handleToggleCountry}
+                onToggleCountry={visits.busy ? undefined : visits.toggle}
               />
+              {view !== "World" && (
+                <VisitChecklist kind="country" places={countriesByContinent(view)} visits={visits.codes} busy={visits.busy} onToggle={visits.toggle} />
+              )}
             </div>
           )}
         </>

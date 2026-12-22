@@ -1,3 +1,4 @@
+/** Provides Playwright helpers for creating local Users, calling the API, and signing in. */
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 /** Where the setup project saves each seeded User's signed-in browser state. */

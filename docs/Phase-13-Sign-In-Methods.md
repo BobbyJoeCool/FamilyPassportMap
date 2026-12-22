@@ -118,13 +118,14 @@ Move the app from Azure to Voyager in the same phase, keeping the existing datab
 - **Relying party:** id is `APP_BASE_URL`'s hostname (`passport.bobbyjoecool.dev`, or `localhost` locally), name "FamilyPassportMap". Passkeys are only offered when the page is a secure context.
 - **Discoverable credentials, user verification preferred**, so sign-in needs no username: the browser offers whichever passkeys it has for this site.
 - **Routes:** `POST /api/auth/passkey/register/options` and `/register/verify` (create an account with a new passkey when signed out, or add one when signed in), `POST /api/auth/passkey/signin/options` and `/signin/verify`. Challenges are kept server-side (in memory) for 5 minutes, used once, checked against their purpose, and tied to a short-lived `SameSite=Strict` cookie scoped to `/api/auth/passkey`. No attestation is requested, and the account's existing passkeys are sent as `excludeCredentials` when adding.
+- The single server holds up to 1,000 pending passkey challenges. Consumed or expired challenges free their slots, and a browser can replace its own pending request. If all slots are still in use, the next options request evicts the oldest pending challenge. A browser trying to finish an evicted challenge sees "That took too long. Try again."
 - **Signing up with a passkey** creates a User with no email and an empty `displayName` (shown as "New user") until the welcome step sets it from the Primary Person's name. A new account's passkey is named "Passkey"; a passkey added later gets the name typed in (1–40 characters, default "Passkey").
 - `signCount` is checked and stored per the library's rules.
 
 ### Managing sign-in methods (API)
 
 - `GET /api/me/sign-in-methods` → `{ methods: [{ id, kind, label, createdAt, lastUsedAt }] }`, where `kind` includes `"passkey"` and `label` is the email or passkey name.
-- `DELETE /api/me/sign-in-methods/:id` removes one. Removing the last one returns `409 { error: "This is your only way to sign in, so it can't be removed. Add another first." }`. The count and the delete run in one transaction.
+- `DELETE /api/me/sign-in-methods/:id` removes one. A registered passkey or an enabled provider must remain, or the route returns `409`. The count and the delete run in one transaction. Before disabling a provider, give Users who rely on it time to add another method.
 - `PATCH /api/me/passkeys/:id` with `{ name }` renames a passkey (1–40 characters).
 - `GET /api/me` gains nothing new; the header keeps using `displayName` and `email` (email may now be null).
 - **Delete account** also deletes the User's sign-in methods and passkeys (cascade).
@@ -132,10 +133,10 @@ Move the app from Azure to Voyager in the same phase, keeping the existing datab
 ### Web app
 
 - **Sign-in page:** app name; one button per enabled provider ("Continue with Microsoft / Google / GitHub"), each dressed in that provider's own branding: its logo and colors, light and dark (`components/SignInButtons.tsx`); "Sign in with a passkey" with a "New here? Create an account with a passkey" link under it (both only when the browser supports WebAuthn in a secure context). Messages for `error=cancelled` and `error=failed`. The privacy link stays.
-- **Account menu** gains **Sign-in methods**, opening `/account/sign-in`.
-- **Sign-in methods page:** the list from the API with a remove button on each (disabled with a hint on the last one), a rename action on passkeys, and an "Add" area with the same choices as the sign-in page. `?error=taken` shows "That sign-in already belongs to another account."
+- **Account menu** gains **Sign-in methods**, opening `/account/sign-in`. The menu button's accessible name includes the user's label followed by "account menu".
+- **Sign-in methods page:** all registered methods, with disabled providers labelled "Unavailable for sign-in". The last usable method cannot be removed. When no registered methods are usable, all Remove buttons are disabled and the page shows "Add a working sign-in method before removing an existing one." Passkeys also have a rename action, and "Add" offers the same choices as the sign-in page. `?error=taken` shows "That sign-in already belongs to another account."
 - **Welcome step:** the name field is prefilled from the provider when there is one, empty otherwise.
-- **Header:** shows the last provider's profile picture when there is one (Google, GitHub), otherwise the first letter of the name (Bob's answer to open question 2).
+- **Header:** loads Google and GitHub avatars from the provider image hosts allowed by the production content security policy. The user's initial appears when the URL is absent or the image fails to load.
 - **Privacy page:** lists what's stored for each kind of sign-in method (provider account id, name and email; passkey public key and name, never a private key), and that removing a method or deleting the account deletes it.
 
 ## Move to Voyager
@@ -164,7 +165,7 @@ Move the app from Azure to Voyager in the same phase, keeping the existing datab
 
 #### Step 1. Add the Docker build files to the repo (part of this phase's code; done)
 
-The repo's `Dockerfile` and `.dockerignore` are the source of truth; what was first planned is below. As built, the Dockerfile has **two stages**: a build stage with `python3`, `make` and `g++` (better-sqlite3 has no prebuilt Linux binary for the current Node 24 and must compile), and a slim runtime stage with `openssl` (for Prisma's migration engine) that copies the built app. The `.dockerignore` also skips `.github`, `.claude`, `e2e/.auth`, `test-results` and `playwright-report`.
+The `Dockerfile` and `.dockerignore` define the shipped image. The build stage copies the workspace build inputs explicitly. The runtime stage receives compiled assets, production dependencies, workspace package metadata, and Prisma schema and migrations. Supply settings and the persistent `data` directory at container startup. The build context excludes environment files, local databases, and uploads.
 
 `.dockerignore` at the repo root (first plan):
 ```
@@ -302,16 +303,27 @@ gh workflow disable "Deploy to Azure"
 
 #### Step 9. Back up the data folder
 
-SQLite and photos are not covered by `~/backup.sh` automatically.
+Install [`scripts/backup-voyager.sh`](../scripts/backup-voyager.sh) beside `compose.yaml` on Voyager. The script requires Bash, Docker Compose, and Linux `flock`. Add this invocation to `~/backup.sh` before its retention cleanup. Keep the backup directory outside the mounted `data/` directory.
 
-**[VOYAGER]** Edit `~/backup.sh` and add this before the `find` cleanup line:
 ```bash
-tar -czf "$BACKUP_DIR/familypassportmap-files-$(date +%F).tar.gz" -C /home/bobbyjoecool/apps/familypassportmap data
+(cd "$HOME/apps/familypassportmap" && bash ./backup-voyager.sh "$BACKUP_DIR")
 ```
-If you haven't already, change the cleanup line's `-name '*.dump'` to `\( -name '*.dump' -o -name '*.sql.gz' -o -name '*.tar.gz' \)`. Test:
+
+Schedule the script during a short maintenance window. It stops the Compose `app` service while archiving SQLite and uploads, validates the archive, publishes it under the dated filename, and restarts the service if it was running. Keep this Compose service as the volume's only writer and avoid deployments during the snapshot. Apply the host's backup retention to `familypassportmap-files-*.tar.gz`.
+
+Before relying on a scheduled backup, restore an archive to a separate private directory with no application writing to it. Set `archive` to the absolute path of the backup and run the SQLite integrity, foreign-key, and image checks. For a manual application check, point a separate local instance at the restored copy.
+
 ```bash
-~/backup.sh && ls -lh ~/backups
+restore_dir=$(mktemp -d)
+tar -xzf "$archive" -C "$restore_dir"
+sqlite3 "$restore_dir/data/app.db" 'PRAGMA integrity_check; PRAGMA foreign_key_check;'
+sqlite3 "$restore_dir/data/app.db" 'SELECT profilePicturePath FROM Person WHERE profilePicturePath IS NOT NULL;' |
+  while IFS= read -r photo; do
+    test -f "$restore_dir/data/uploads/${photo##*/}" || exit 1
+  done
 ```
+
+A healthy SQLite check prints `ok` and no foreign-key rows. The photo check should exit successfully.
 
 #### Step 10. Bookkeeping
 

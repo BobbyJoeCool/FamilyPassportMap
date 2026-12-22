@@ -1,3 +1,4 @@
+/** Verifies API contract behavior with local fixtures. */
 import { describe, expect, it } from "vitest";
 import {
   apiScenarios,
@@ -23,6 +24,13 @@ async function freshServerClient(): Promise<ContractClient> {
   expect(welcome.status).toBe(201);
 
   return {
+    /**
+     * Sends the shared contract request through this test adapter and normalizes its response.
+     * @param method - the HTTP verb or sign-in method being handled.
+     * @param path - the requested URL path.
+     * @param options - the settings for this operation.
+     * @returns the normalized contract response.
+     */
     async request(method, path, options = {}) {
       let req = agent[method.toLowerCase() as "get" | "post" | "put" | "patch" | "delete"](path);
       // A JSON body goes as JSON; a file goes as a multipart upload; otherwise no body at all.
@@ -49,9 +57,11 @@ async function freshServerClient(): Promise<ContractClient> {
   };
 }
 
+/** Groups checks for API contract — real server. */
 describe("API contract — real server", () => {
   // One test per shared scenario, each with a brand-new User (the database is wiped per test).
   for (const scenario of apiScenarios) {
+    /** Completes the work scheduled by API contract — real server. */
     it(scenario.name, async () => {
       await scenario.run(await freshServerClient());
     });

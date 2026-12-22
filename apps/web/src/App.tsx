@@ -1,3 +1,4 @@
+/** Chooses the signed-in or public app shell and routes client-side navigation. */
 import { lazy, Suspense } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { PeoplePage } from "./pages/PeoplePage";
@@ -20,11 +21,39 @@ import { parseSectionPath } from "./sections";
 // The World pages are lazy-loaded so the world topology (world-atlas) ships in its own chunk
 // instead of weighing down the US pages. Each module exports a named component, so it's mapped
 // to the `default` export React.lazy expects.
-const WorldMapPage = lazy(() => import("./pages/WorldMapPage").then((m) => ({ default: m.WorldMapPage })));
-const WorldComparePage = lazy(() =>
-  import("./pages/WorldComparePage").then((m) => ({ default: m.WorldComparePage })),
+const WorldMapPage = lazy(
+  /**
+   * Loads the World page only when its route is visited.
+   * @returns the dynamically imported page component.
+   */
+  () => import("./pages/WorldMapPage").then(
+  /**
+   * Adapts the page module’s named component for lazy rendering.
+   * @param m - the sign-in method, marker, or matched value being inspected.
+   * @returns the structured result with the fields used by the caller.
+   */
+  (m) => ({ default: m.WorldMapPage })));
+const WorldComparePage = lazy(/** Loads the World page only when its route is visited. @returns the dynamically imported page component. */ () =>
+  import("./pages/WorldComparePage").then(
+    /**
+     * Adapts the page module’s named component for lazy rendering.
+     * @param m - the sign-in method, marker, or matched value being inspected.
+     * @returns the structured result with the fields used by the caller.
+     */
+    (m) => ({ default: m.WorldComparePage })),
 );
-const WorldListPage = lazy(() => import("./pages/WorldListPage").then((m) => ({ default: m.WorldListPage })));
+const WorldListPage = lazy(
+  /**
+   * Loads the World page only when its route is visited.
+   * @returns the dynamically imported page component.
+   */
+  () => import("./pages/WorldListPage").then(
+  /**
+   * Adapts the page module’s named component for lazy rendering.
+   * @param m - the sign-in method, marker, or matched value being inspected.
+   * @returns the structured result with the fields used by the caller.
+   */
+  (m) => ({ default: m.WorldListPage })));
 
 const NAV_ITEMS = [
   { to: "/people", label: "People", icon: "👤" },
@@ -38,6 +67,7 @@ const NAV_ITEMS = [
  * @param label - the link's visible text.
  * @param icon - the emoji shown before the label.
  * @param active - whether this link corresponds to the currently active route.
+ * @returns the rendered component.
  */
 function NavLink({ to, label, icon, active }: { to: string; label: string; icon: string; active: boolean }) {
   return (
@@ -85,6 +115,7 @@ function navTarget(to: string, pathname: string): string {
  * The signed-in app shell: top nav (desktop) / bottom tab bar (mobile) plus the routed page
  * content, with the user menu in the header.
  * @param currentUser - who is signed in.
+ * @returns the rendered component.
  */
 function AppShell({ currentUser }: { currentUser: CurrentUserResponse }) {
   const location = useLocation();
@@ -99,7 +130,13 @@ function AppShell({ currentUser }: { currentUser: CurrentUserResponse }) {
       <nav className="hidden md:flex items-center gap-2 px-6 py-3 border-b border-[var(--color-border)] bg-[var(--color-bg)]">
         <span className="font-bold text-lg text-[var(--color-text-heading)] mr-4">🗺️ FamilyPassportMap</span>
         {/* One NavLink per top-level item (People, US, World), active state driven by the current route. */}
-        {NAV_ITEMS.map((item) => (
+        {NAV_ITEMS.map(
+          /**
+           * Keeps desktop navigation within the current geographic section.
+           * @param item - an entry in the main navigation.
+           * @returns the desktop link with its active state.
+           */
+          (item) => (
           <NavLink
             key={item.to}
             {...item}
@@ -151,7 +188,13 @@ function AppShell({ currentUser }: { currentUser: CurrentUserResponse }) {
 
       {/* Mobile bottom tab bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 flex justify-around items-center py-2 border-t border-[var(--color-border)] bg-[var(--color-bg)] z-50">
-        {NAV_ITEMS.map((item) => (
+        {NAV_ITEMS.map(
+          /**
+           * Keeps bottom navigation within the current geographic section.
+           * @param item - an entry in the main navigation.
+           * @returns the mobile link with its icon and active styling.
+           */
+          (item) => (
           <Link
             key={item.to}
             to={navTarget(item.to, location.pathname)}
@@ -174,6 +217,7 @@ function AppShell({ currentUser }: { currentUser: CurrentUserResponse }) {
  * The sign-in gate. Finds out who's signed in, then shows the sign-in page, the public privacy
  * page, or the full app. Every other signed-out visit is sent to /signin, remembering where it was
  * headed so sign-in can come back to it.
+ * @returns the rendered component.
  */
 function App() {
   const location = useLocation();

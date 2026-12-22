@@ -1,3 +1,4 @@
+/** Checks browser passkey support and translates ceremony failures into UI messages. */
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 
 /**

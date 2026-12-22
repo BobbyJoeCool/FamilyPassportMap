@@ -1,3 +1,4 @@
+/** Verifies demo mode behavior in isolation. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,11 +14,15 @@ import App from "./App";
 
 const guest = { id: "demo-guest", email: "", displayName: "Guest", avatarUrl: null };
 
+/** Restores mocks and shared state after each case. */
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Shows the router's current path, so tests can see where a redirect landed. */
+/**
+ * Shows the router's current path, so tests can see where a redirect landed.
+ * @returns the rendered component.
+ */
 function CurrentPath() {
   const location = useLocation();
   return <output data-testid="path">{location.pathname}</output>;
@@ -43,7 +48,9 @@ function renderApp(url: string) {
   );
 }
 
+/** Groups checks for demo build flag. */
 describe("demo build flag", () => {
+  /** Verifies that the component is off unless VITE_DEMO is exactly 'true. */
   it("is off unless VITE_DEMO is exactly 'true'", () => {
     expect(isDemo()).toBe(false);
     vi.stubEnv("VITE_DEMO", "false");
@@ -52,6 +59,11 @@ describe("demo build flag", () => {
     expect(isDemo()).toBe(true);
   });
 
+  /**
+   * Verifies that the component turns base the supplied value into router basename the supplied value.
+   * @param base - the configured base path or URL.
+   * @param basename - the base path used by the router.
+   */
   it.each([
     ["/", "/"],
     ["/FamilyPassportMap/", "/FamilyPassportMap"],
@@ -61,14 +73,25 @@ describe("demo build flag", () => {
   });
 });
 
+/** Groups checks for app in the demo. */
 describe("App in the demo", () => {
+  /**
+   * Verifies that the component sends the supplied value straight to the US map.
+   * @param url - the requested URL.
+   */
   it.each(["/signin", "/welcome"])("sends %s straight to the US map", async (url) => {
     vi.stubEnv("VITE_DEMO", "true");
     renderApp(url);
-    await waitFor(() => expect(screen.getByTestId("path")).toHaveTextContent("/us/map"));
+    await waitFor(
+      /**
+       * Retries until the expected render or request is observable.
+       * @returns the output passed back to the caller.
+       */
+      () => expect(screen.getByTestId("path")).toHaveTextContent("/us/map"));
     expect(screen.queryByRole("link", { name: /Sign in/ })).not.toBeInTheDocument();
   });
 
+  /** Verifies that the component shows the banner, linking to the repo, on every page. */
   it("shows the banner, linking to the repo, on every page", async () => {
     vi.stubEnv("VITE_DEMO", "true");
     renderApp("/people");
@@ -79,6 +102,7 @@ describe("App in the demo", () => {
     expect(banner.querySelector("button")).toBeNull();
   });
 
+  /** Verifies that the component shows no banner in the normal app. */
   it("shows no banner in the normal app", async () => {
     renderApp("/people");
     expect(await screen.findByRole("heading", { name: /People/ })).toBeInTheDocument();
@@ -86,7 +110,9 @@ describe("App in the demo", () => {
   });
 });
 
+/** Groups checks for account menu in the demo. */
 describe("account menu in the demo", () => {
+  /** Verifies that the component has only the Guest's name and Privacy. */
   it("has only the Guest's name and Privacy", async () => {
     vi.stubEnv("VITE_DEMO", "true");
     render(
@@ -95,7 +121,13 @@ describe("account menu in the demo", () => {
       </MemoryRouter>,
     );
     await userEvent.click(screen.getByRole("button", { name: /Guest/ }));
-    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    const items = screen.getAllByRole("menuitem").map(
+      /**
+       * Builds the representation for each entry.
+       * @param item - the item being processed.
+       * @returns the converted record or lookup entry.
+       */
+      (item) => item.textContent);
     expect(items).toEqual(["Privacy"]);
     expect(screen.getByRole("menu")).toHaveTextContent("Guest");
     expect(screen.queryByText("Sign out")).not.toBeInTheDocument();
@@ -103,7 +135,9 @@ describe("account menu in the demo", () => {
   });
 });
 
+/** Groups checks for privacy page in the demo. */
 describe("privacy page in the demo", () => {
+  /** Verifies that the component says nothing leaves the browser, instead of the real app's notice. */
   it("says nothing leaves the browser, instead of the real app's notice", () => {
     vi.stubEnv("VITE_DEMO", "true");
     render(<PrivacyPage />);
@@ -112,6 +146,7 @@ describe("privacy page in the demo", () => {
     expect(screen.queryByText(/Microsoft/)).not.toBeInTheDocument();
   });
 
+  /** Verifies that the component keeps the real notice in the normal app. */
   it("keeps the real notice in the normal app", () => {
     render(<PrivacyPage />);
     expect(screen.getByRole("heading", { name: "What we store" })).toBeInTheDocument();

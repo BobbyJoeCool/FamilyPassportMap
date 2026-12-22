@@ -1,3 +1,4 @@
+/** Defines shared API behavior scenarios for the server and the browser demo. */
 import { expect } from "vitest";
 import {
   createPersonSchema,
@@ -63,6 +64,11 @@ export interface ContractScenario {
 /** The smallest valid PNG: one transparent pixel. */
 const ONE_PIXEL_PNG = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="),
+  /**
+   * Builds the representation for each entry.
+   * @param char - the individual character being encoded or escaped.
+   * @returns the converted record or lookup entry.
+   */
   (char) => char.charCodeAt(0),
 );
 
@@ -85,12 +91,19 @@ interface PersonBody {
  * @param schema - the shared schema.
  * @param input - the bad body.
  * @returns the expected `error` text.
+ * @throws if the required operation cannot be completed.
  */
 function schemaError(schema: typeof createPersonSchema | typeof updatePersonSchema, input: unknown): string {
   const parsed = schema.safeParse(input);
   // Guards the scenario itself: an input that passes would make a meaningless check.
   if (parsed.success) throw new Error("schemaError was given a valid input");
-  return parsed.error.issues.map((issue) => issue.message).join(", ");
+  return parsed.error.issues.map(
+    /**
+     * Builds the representation for each entry.
+     * @param issue - the validation issue being reported.
+     * @returns the converted record or lookup entry.
+     */
+    (issue) => issue.message).join(", ");
 }
 
 /**
@@ -170,11 +183,23 @@ async function createPerson(client: ContractClient, name: string, colorHex = "#A
  */
 async function bulkByName(client: ContractClient, path: string, key: "stateCodes" | "countryCodes"): Promise<Record<string, string[]>> {
   const people = await listPeople(client);
-  const nameOf = new Map(people.map((person) => [person.id, person.name]));
+  const nameOf = new Map(people.map(
+    /**
+     * Builds the representation for each entry.
+     * @param person - the Person being displayed or modified.
+     * @returns the converted record or lookup entry.
+     */
+    (person) => [person.id, person.name]));
   const entries = (await expectCall(client, "GET", path, 200)).body as Array<Record<string, unknown>>;
   // Each entry becomes name → its codes, sorted (row order isn't part of the contract).
   return Object.fromEntries(
-    entries.map((entry) => [nameOf.get(entry.personId as string), [...(entry[key] as string[])].sort()]),
+    entries.map(
+      /**
+       * Builds the representation for each entry.
+       * @param entry - the current collection entry.
+       * @returns the converted record or lookup entry.
+       */
+      (entry) => [nameOf.get(entry.personId as string), [...(entry[key] as string[])].sort()]),
   );
 }
 
@@ -199,7 +224,7 @@ async function codesOf(client: ContractClient, personId: string, kind: "visits" 
  * @returns the scenario's run function.
  */
 function visitScenario(kind: "visits" | "countries", code: string, badCode: string, unknownMessage: string) {
-  return async (client: ContractClient) => {
+  return /** Runs the shared mark, list, and clear visit sequence for this geography. @param client - the client that executes the contract requests. */ async (client: ContractClient) => {
     const me = await primaryPerson(client);
     const base = `/api/people/${me.id}/${kind}`;
     await expectCall(client, "GET", base, 200, { body: [] });
@@ -224,6 +249,10 @@ function visitScenario(kind: "visits" | "countries", code: string, badCode: stri
 export const apiScenarios: ContractScenario[] = [
   {
     name: "lists the Primary Person as You, and /api/me points at them",
+    /**
+     * Verifies that the API lists the Primary Person as You, and /api/me points at them.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       const people = await listPeople(client);
       expect(people).toHaveLength(1);
@@ -235,10 +264,20 @@ export const apiScenarios: ContractScenario[] = [
   },
   {
     name: "creates a Person with a trimmed name, listed after You",
+    /**
+     * Verifies that the API creates a Person with a trimmed name, listed after You.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       const res = await expectCall(client, "POST", "/api/people", 201, { json: { name: "  Ann  ", colorHex: "#aabbcc" } });
       expectPerson(res.body, { name: "Ann", colorHex: "#aabbcc", profilePicturePath: null, isPrimary: false });
-      expect((await listPeople(client)).map((person) => [person.name, person.isPrimary])).toEqual([
+      expect((await listPeople(client)).map(
+        /**
+         * Builds the representation for each entry.
+         * @param person - the Person being displayed or modified.
+         * @returns the converted record or lookup entry.
+         */
+        (person) => [person.name, person.isPrimary])).toEqual([
         ["Me", true],
         ["Ann", false],
       ]);
@@ -246,6 +285,10 @@ export const apiScenarios: ContractScenario[] = [
   },
   {
     name: "refuses bad new-Person input with the shared validation messages",
+    /**
+     * Verifies that the API refuses bad new-Person input with the shared validation messages.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       // Each bad body, including none at all, gets the server's joined Zod messages.
       for (const json of [{ name: "", colorHex: "#12" }, { colorHex: "#112233" }, { name: "Ann", colorHex: "red" }, undefined]) {
@@ -261,6 +304,10 @@ export const apiScenarios: ContractScenario[] = [
   },
   {
     name: "renames and recolors, refuses bad edits, and 404s a missing Person first",
+    /**
+     * Verifies that the API renames and recolors, refuses bad edits, and 404s a missing Person first.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       const ann = await createPerson(client, "Ann");
       const renamed = await expectCall(client, "PATCH", `/api/people/${ann.id}`, 200, { json: { name: " Bea " } });
@@ -281,6 +328,10 @@ export const apiScenarios: ContractScenario[] = [
   },
   {
     name: `caps a User at ${MAX_PEOPLE_PER_USER} People, counting You`,
+    /**
+     * Verifies that the API caps a User at the configured limit People, counting You.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       await expectCall(client, "GET", "/api/people/allowance", 200, { body: { owned: 1, max: MAX_PEOPLE_PER_USER } });
       const created: PersonBody[] = [];
@@ -297,6 +348,10 @@ export const apiScenarios: ContractScenario[] = [
   },
   {
     name: "won't delete You, 404s a missing Person, and deletes anyone else with their visits",
+    /**
+     * Verifies that the API won't delete You, 404s a missing Person, and deletes anyone else with their visits.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       const me = await primaryPerson(client);
       await expectCall(client, "DELETE", `/api/people/${me.id}`, 409, {
@@ -309,13 +364,23 @@ export const apiScenarios: ContractScenario[] = [
       await expectCall(client, "DELETE", `/api/people/${ann.id}`, 204);
       await expectCall(client, "GET", `/api/people/${ann.id}/visits`, 404, { body: { error: "Person not found" } });
       expect(await bulkByName(client, "/api/visits", "stateCodes")).toEqual({});
-      expect((await listPeople(client)).map((person) => person.name)).toEqual(["Me"]);
+      expect((await listPeople(client)).map(
+        /**
+         * Builds the representation for each entry.
+         * @param person - the Person being displayed or modified.
+         * @returns the converted record or lookup entry.
+         */
+        (person) => person.name)).toEqual(["Me"]);
     },
   },
   { name: "marks and unmarks states", run: visitScenario("visits", "CA", "XX", "Unknown state code") },
   { name: "marks and unmarks countries (territories refused)", run: visitScenario("countries", "FR", "PR", "Unknown country code") },
   {
     name: "bulk maps list each Person with visits, and skip People without",
+    /**
+     * Exercises this case — bulk maps list each Person with visits, and skip People without.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       const me = await primaryPerson(client);
       const ann = await createPerson(client, "Ann");
@@ -330,6 +395,10 @@ export const apiScenarios: ContractScenario[] = [
   },
   {
     name: "Set as me merges the old You's visits into the chosen Person and removes the old You",
+    /**
+     * Verifies that Set as me merges the old You's visits into the chosen Person and removes the old You.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       const me = await primaryPerson(client);
       const ann = await createPerson(client, "Ann");
@@ -343,7 +412,13 @@ export const apiScenarios: ContractScenario[] = [
       expect((claimed.body as PersonBody).id).toBe(ann.id);
 
       const people = await listPeople(client);
-      expect(people.map((person) => [person.name, person.isPrimary])).toEqual([["Ann", true]]);
+      expect(people.map(
+        /**
+         * Builds the representation for each entry.
+         * @param person - the Person being displayed or modified.
+         * @returns the converted record or lookup entry.
+         */
+        (person) => [person.name, person.isPrimary])).toEqual([["Ann", true]]);
       expect(await codesOf(client, ann.id, "visits")).toEqual(["CA", "NY", "TX"]);
       expect(await codesOf(client, ann.id, "countries")).toEqual(["FR", "JP"]);
       const current = await expectCall(client, "GET", "/api/me", 200);
@@ -358,9 +433,19 @@ export const apiScenarios: ContractScenario[] = [
   },
   {
     name: "refuses bad photo uploads with the server's messages",
+    /**
+     * Verifies that the API refuses bad photo uploads with the server's messages.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       const me = await primaryPerson(client);
       const path = `/api/people/${me.id}/photo`;
+      /**
+       * Builds the multipart fixture with the requested image bytes and MIME type.
+       * @param bytes - the encoded file bytes.
+       * @param type - the fixture’s content or file type.
+       * @returns the structured result with the fields used by the caller.
+       */
       const png = (bytes: Uint8Array, type = "image/png"): ContractFile => ({ field: "photo", name: "photo.png", type, bytes });
 
       await expectCall(client, "POST", `/api/people/${MISSING_ID}/photo`, 404, { file: png(ONE_PIXEL_PNG), body: { error: "Person not found" } });
@@ -375,6 +460,10 @@ export const apiScenarios: ContractScenario[] = [
   },
   {
     name: "stores an uploaded photo and serves it only at its own path",
+    /**
+     * Verifies that the API stores an uploaded photo and serves it only at its own path.
+     * @param client - the client that executes the contract requests.
+     */
     async run(client) {
       const me = await primaryPerson(client);
       const res = await expectCall(client, "POST", `/api/people/${me.id}/photo`, 200, {

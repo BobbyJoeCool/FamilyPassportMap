@@ -1,3 +1,4 @@
+/** Renders, labels, and colors the interactive US state shapes. */
 import { useState } from "react";
 import { geoCentroid } from "d3-geo";
 import { ComposableMap, Geographies, Geography, Marker, Annotation } from "react-simple-maps";
@@ -10,7 +11,13 @@ const UNMAPPED_FILL = "#f3f3f3"; // DC/territories — out of v1 scope, shown bu
 
 /** Lookup from USPS code to full state name. */
 const CODE_TO_NAME: Record<string, string> = Object.fromEntries(
-  US_STATES.map((s) => [s.code, s.name]),
+  US_STATES.map(
+    /**
+     * Extracts the place code for a lookup, list, or assertion.
+     * @param s - the state reference or code being inspected.
+     * @returns the place code or associated lookup entry.
+     */
+    (s) => [s.code, s.name]),
 );
 
 /**
@@ -101,6 +108,7 @@ function contrastText(bgHex: string): string {
  * @param color - the fill color used for visited states.
  * @param onToggleState - called with a state's code when it's clicked; omit to render
  * a non-interactive map.
+ * @returns the rendered component.
  */
 export function UsMap({ visitedStateCodes, color, onToggleState }: UsMapProps) {
   const [hoveredState, setHoveredState] = useState<string | null>(null);
@@ -124,10 +132,22 @@ export function UsMap({ visitedStateCodes, color, onToggleState }: UsMapProps) {
 
       <ComposableMap projection="geoAlbersUsa" width={800} height={500}>
         <Geographies geography={statesTopoJson}>
-          {({ geographies }) => (
+          {
+            /**
+             * Renders the projected shapes and place labels for the current map.
+             * @param props - the supplied inputs (geographies).
+             * @returns the SVG layers for the current projection.
+             */
+            ({ geographies }) => (
             <>
               {/* Layer 1: filled state shapes */}
-              {geographies.map((geo) => {
+              {geographies.map(
+                /**
+                 * Looks up the USPS code before applying tracked state styling and interactions.
+                 * @param geo - a state or territory shape from the atlas.
+                 * @returns the tracked state shape or an inert background shape.
+                 */
+                (geo) => {
                 const stateCode = FIPS_TO_USPS[geo.id as string];
                 // This shape isn't one of the 50 tracked states (DC/territory) — render it
                 // as a non-interactive placeholder rather than skipping it entirely.
@@ -141,9 +161,9 @@ export function UsMap({ visitedStateCodes, color, onToggleState }: UsMapProps) {
                     key={geo.rsmKey}
                     geography={geo}
                     data-state-code={stateCode}
-                    onClick={() => onToggleState?.(stateCode)}
-                    onMouseEnter={() => setHoveredState(stateCode)}
-                    onMouseLeave={() => setHoveredState(null)}
+                    onClick={/** Toggles the selected map location when editing is enabled. */ () => onToggleState?.(stateCode)}
+                    onMouseEnter={/** Shows the place name for this geography. */ () => setHoveredState(stateCode)}
+                    onMouseLeave={/** Clears the hover label for this geography. */ () => setHoveredState(null)}
                     style={{
                       default: {
                         fill: visited ? color : UNVISITED_FILL,
@@ -172,7 +192,13 @@ export function UsMap({ visitedStateCodes, color, onToggleState }: UsMapProps) {
               })}
 
               {/* Layer 2: state abbreviation labels — rendered after shapes so they sit on top */}
-              {geographies.map((geo) => {
+              {geographies.map(
+                /**
+                 * Positions a tracked state's label at its adjusted centroid or beside a callout line.
+                 * @param geo - a state or territory shape from the atlas.
+                 * @returns the USPS text label, or null if the shape has no visible label point.
+                 */
+                (geo) => {
                 const stateCode = FIPS_TO_USPS[geo.id as string];
                 // Skip unmapped territories/DC.
                 if (!stateCode) return null;

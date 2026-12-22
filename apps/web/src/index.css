@@ -1,3 +1,4 @@
+/** Defines the Tailwind entry and shared light and dark application theme. */
 @import "tailwindcss";
 
 @theme {

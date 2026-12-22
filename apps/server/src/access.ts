@@ -1,3 +1,4 @@
+/** Defines Person ownership and the access policy used by records, visits, and photos. */
 import type { NextFunction, Request, Response } from "express";
 import type { Person, Prisma } from "@prisma/client";
 import { MAX_PEOPLE_PER_USER, type CreatePersonInput } from "@familypassportmap/shared";
@@ -141,7 +142,13 @@ export async function adoptLegacyPeople(actor: Actor): Promise<number> {
  */
 export async function createOwnedPerson(actor: Actor | null, data: CreatePersonInput): Promise<Person | null> {
   const owner = signedInActor(actor, "createOwnedPerson");
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction(
+    /**
+     * Enforces the People allowance and inserts the new Person in one commit.
+     * @param tx - the Prisma client for the active transaction.
+     * @returns the committed record or business-rule outcome.
+     */
+    async (tx) => {
     // At the cap: refuse inside the transaction, so the count can't go stale before the insert.
     if ((await countOwnedPeople(owner, tx)) >= MAX_PEOPLE_PER_USER) return null;
     return insertOwnedPerson(tx, owner, data);
@@ -202,7 +209,7 @@ export function findOwnedPerson(actor: Actor | null, personId: string, db: Db = 
  * @returns Express middleware.
  */
 function personGuard(find: (actor: Actor | null, personId: string) => Promise<Person | null>) {
-  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  return /** Checks the Person before continuing to the protected route. @param req - the incoming HTTP request. @param res - the response used to send status, headers, or a body. @param next - the middleware continuation. */ async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     // Missing and not-allowed People look the same to the caller: 404.
     if (!(await find(actorOf(req), req.params.id as string))) {
       res.status(404).json({ error: "Person not found" });
@@ -216,7 +223,21 @@ function personGuard(find: (actor: Actor | null, personId: string) => Promise<Pe
 export const requireViewablePerson = personGuard(findViewablePerson);
 
 /** Route guard: continue only if the actor may edit the Person in `:id`; otherwise 404. */
-export const requireEditablePerson = personGuard((actor, personId) => findEditablePerson(actor, personId));
+export const requireEditablePerson = personGuard(
+  /**
+   * Checks whether the acting User may edit this Person.
+   * @param actor - the acting User.
+   * @param personId - the Person’s identifier.
+   * @returns the Person accessible to the actor, if any.
+   */
+  (actor, personId) => findEditablePerson(actor, personId));
 
 /** Route guard: continue only if the actor owns the Person in `:id`; otherwise 404. */
-export const requireOwnedPerson = personGuard((actor, personId) => findOwnedPerson(actor, personId));
+export const requireOwnedPerson = personGuard(
+  /**
+   * Checks whether the acting User owns this Person.
+   * @param actor - the acting User.
+   * @param personId - the Person’s identifier.
+   * @returns the Person accessible to the actor, if any.
+   */
+  (actor, personId) => findOwnedPerson(actor, personId));

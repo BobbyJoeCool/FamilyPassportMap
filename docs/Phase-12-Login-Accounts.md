@@ -224,9 +224,11 @@ The existing family's data is attached to the site owner's account on their firs
 
 ### Photos
 
-- **Access:** `/uploads/*` stops being public static hosting. A request is served only if a signed-in User can view the Person whose photo it is (the access policy looks the Person up by its stored `profilePicturePath`). In every other case (signed out, someone else's, a file no Person uses, such as a replaced photo still on disk, a missing file, or any other path under `/uploads`), the response is a bare `404`. A served photo carries `Cache-Control: private, no-cache`, so shared caches never keep it and the browser re-checks access on every view (a cheap `304` when unchanged).
+- **Access:** A request to `/uploads/*` is served only if the signed-in User can view the Person associated with the path. Signed-out requests, unreferenced or missing files, and photos outside the User's access receive a bare `404`. A photo response carries `Cache-Control: private, no-cache`, so the browser revalidates with the same access check.
 - **Shrinking on upload:** the 5 MB, JPEG/PNG/WebP upload limit stays. Each upload is rotated upright (per its EXIF orientation), center-cropped to a square and resized to **256×256**. It's re-encoded in **the format its file extension names**, so extensions and stored paths never change and the bytes always match the name (PNG bytes sent as `image/jpeg` are stored as a real `.jpg`). Re-encoding drops all metadata, including any GPS location. A file that claims an image type but can't be decoded is discarded with `400 { error: "Photo couldn't be read as an image." }`. Use `sharp` (it runs on Azure's Linux App Service).
 - **Shrinking existing photos:** a startup step that is safe to run more than once shrinks any photo in the uploads folder larger than 256 px on either side, in place. On later starts it finds nothing to do.
+- **File cleanup:** photo replacement stages the new image before swapping the database reference. Replacement, Person deletion, Claim, and account deletion remove files after the database commit when no Person still references them. A single-server startup pass clears unreferenced managed filenames before opening the listener if at least one managed file matches a database photo reference. If managed files exist with no matching reference, startup logs a warning to check `DATABASE_URL` and `DATA_DIR` and skips orphan deletion. Existing backups expire on the host's retention schedule.
+- **Adding a Person with a photo:** the Person is saved first. If the optional upload fails, the list and allowance still refresh, and a notice shows the upload error and tells the user to retry from that Person's Edit row.
 
 ### Legacy data adoption
 
@@ -244,6 +246,7 @@ The existing family's data is attached to the site owner's account on their firs
   - **ready**.
 - **Public routes:** only `/signin` and `/privacy`.
 - **Expired sessions:** the shared response handler treats any `401` as an expired session and sends the browser to `/signin?returnTo=<current path>`.
+- **API fallback:** signed-in requests to unmatched API endpoints get a JSON `404`. The application shell fallback is reserved for browser page routes.
 - **Sign-in page:** the app name, a "Sign in with Microsoft" button (a link to the start route), a link to the privacy page, and a short message for each `error` value:
   - `cancelled`: "Sign-in was cancelled."
   - `failed`: "Sign-in didn't work. Please try again."

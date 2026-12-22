@@ -1,3 +1,4 @@
+/** Defines local Playwright servers and desktop, mobile, and demo test projects. */
 import { defineConfig, devices } from "@playwright/test";
 
 // End-to-end tests: a real browser against local servers only (never Azure). The API server gets

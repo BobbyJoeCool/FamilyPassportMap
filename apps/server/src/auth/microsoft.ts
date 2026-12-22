@@ -1,3 +1,4 @@
+/** Exchanges Microsoft authorization codes and validates tenant and account claims. */
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { providerConfig } from "./config.js";
 

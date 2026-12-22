@@ -1,3 +1,4 @@
+/** Resolves the server data and uploads directories from environment settings. */
 import fs from "node:fs";
 import path from "node:path";
 
